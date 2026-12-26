@@ -70,6 +70,15 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.7 44C Release
+
+- Battery guard release floor raised from **40.0C to 44.0C** (same 40s stable hold and 0.2C sensor-noise tolerance). Once the pack has stepped to 6305mA at 44.5C and cools back to 44.0C, the request returns to 8000mA instead of staying latched at ~30W all the way down to 40.0C (which is effectively unreachable while charging, since the pack cools only ~0.1C/min).
+- The 44.5C step is retained: the firmware DT band at 45.0C drops to ~3187mA (~13W), so stepping 0.5C early keeps control at 6305mA and prevents the pack from touching 45.0C. The guard now only holds 6305mA in the 44.0-44.5C band.
+- Auto Cool Cruise release follows the same battery-only 44.0C floor.
+- WebUI thermNote text in all four languages updated to show the 44.0C release; version branding bumped to v5.8.7 Fast Release.
+- No other engine changes: 8000mA DT ceiling, 45.0C hard ceiling, emergency board/IC/USB-C guards, TempRoot helpers, and v5.8.6 WebUI features remain.
+
+
 ## v5.8.6 Liquid Glass
 
 UI-only release: the charging engine, thermal thresholds, and current limits are identical to v5.8.5.

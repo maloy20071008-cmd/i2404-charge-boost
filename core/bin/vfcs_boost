@@ -190,8 +190,12 @@ TEMP_RECOVER_SEC=20
 #   Levels 2-5 are retired. The device DT band already drops to ~3187mA at
 #   45.0C, so one module step at 44.5C is enough; the old 43.0/43.3/43.5/
 #   43.7/44.0 ladder caused the 6305 <-> 4392 sawtooth the user reported.
-#   The guard now holds 6305mA until the pack cools to 40.0C for 40s, then
-#   releases straight back to 8000mA.
+#   ★ v5.8.7: the old 40.0C release floor kept the pack latched at 6305mA for
+#   the rest of a charge (while charging it only cools ~0.1C/min, so 40C is
+#   effectively unreachable). Keep the 44.5C step (0.5C margin before the
+#   firmware's 45.0C DT band, which drops to ~3187mA), but release back to
+#   8000mA once the pack cools to 44.0C for 40s, so the guard only holds
+#   near 45C instead of at 43C.
 #
 #   ★ v5.6.2: the old floor was 199mA, which the inject path then clamped up
 #   to VOTE_FLOOR_MIN (1000mA). Measured at 1000mA the phone drew only ~6.6W
@@ -203,11 +207,11 @@ BATT_GUARD_T2=999
 BATT_GUARD_T3=999
 BATT_GUARD_T4=999
 BATT_GUARD_T5=999
-BATT_GUARD_R1=400
-BATT_GUARD_R2=400
-BATT_GUARD_R3=400
-BATT_GUARD_R4=400
-BATT_GUARD_R5=400
+BATT_GUARD_R1=440
+BATT_GUARD_R2=440
+BATT_GUARD_R3=440
+BATT_GUARD_R4=440
+BATT_GUARD_R5=440
 # ★ v5.6.3: 40s hold (was 20s). At 6305/4392mA the pack crossed a tier in
 #   ~30s, so a 20s hold released the moment it cooled and produced a visible
 #   6305 <-> 4392 sawtooth. A longer hold keeps each step in place long
@@ -408,7 +412,7 @@ THERM_EN=1
 #   charger IC around 53-54C. The old 46.0C warn / 48.6C capA / 51.3C capB
 #   was stepping a healthy pack down to ~17-25W. Hardware trip points are
 #   119C, so these values still keep a wide margin; the battery guard remains
-#   the normal 44.5C pack limit (single step to 6305mA, release at 40.0C).
+#   the normal 44.5C pack limit (single step to 6305mA, release at 44.0C).
 #   ★ v5.8.1: board envelope moved to 58.0-62.0C so it is an emergency-only
 #   backstop. The old 54/56.3/57.6C steps fired at ~42-43C pack and prevented
 #   the pack from ever reaching the user's 44.5C step.
@@ -4919,7 +4923,7 @@ do_once() {
 			local _sprint_ok=1
 			[ "$soc" -ge 90 ] && _sprint_ok=0
 			# Battery-only release: leave Cool Cruise once the pack is at or
-			# below the battery-guard release floor (40.0C). Unreadable pack
+			# below the battery-guard release floor (44.0C). Unreadable pack
 			# temperature holds the current mode; board/shell/IC can no longer
 			# pin Auto in Cool Cruise after the pack has cooled.
 			case "$tc" in

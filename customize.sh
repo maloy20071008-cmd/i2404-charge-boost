@@ -15,9 +15,9 @@ rm -rf "$MODPATH/system" 2>/dev/null
 
 ui_print "=========================================="
 ui_print "  iQOO Z10x Charge Boost (I2404)"
-ui_print "  Version : v5.8.6 Liquid Glass (WebUI)"
+ui_print "  Version : v5.8.7 44C Release"
 ui_print "  Channel : vfcs_class/fchg_fcc_ma"
-ui_print "  Thermal : 44.5C -> 6305mA, release 40.0C; Auto battery-first; board/IC emergency 58-60C"
+ui_print "  Thermal : 44.5C -> 6305mA, release 44.0C; Auto battery-first; board/IC emergency 58-60C"
 ui_print "  Layout  : core/bin (skip_mount, 0 system overlay)"
 ui_print "  TempRoot: sh start_temproot.sh | sh stop_temproot.sh"
 ui_print "=========================================="
