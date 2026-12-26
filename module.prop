@@ -1,10 +1,10 @@
 id=i2404_charge_boost
-name=iQOO Z10x Charge Boost v5.8.5 Battery Auto (I2404)
-version=3578-I2404-v5.8.5-batteryauto
-versionCode=36250
+name=iQOO Z10x Charge Boost v5.8.6 Liquid Glass (I2404)
+version=3578-I2404-v5.8.6-liquidglass
+versionCode=36260
 author=I2404 Native Adaptation (Base: V2507A v3578)
 banner=banner.png
-description=Charge Boost v5.8.5 for iQOO Z10x Global (I2404 / PD2445F_EX / Dimensity 7300 / MT6878 / OriginOS 6), with a battery-first single-step 44.5C/40.0C pack hysteresis, emergency-only board and charger-IC backstops, 45C hard ceiling, sensor-led Auto charging, Turbo Sprint, charge limits, app-based bypass, adapter-class learning, thermal trend control, stable recovery, live request-versus-power diagnostics, and self-healing daemon supervision. v5.8.2 added false-unplug protection. v5.8.3 added private mount namespace isolation for debugfs (Play Integrity), getjson status.json refresh, and SIGUSR1 daemon wake on settings save. v5.8.4 added manual TempRoot start/stop helpers and stale service-lock recovery. v5.8.5 makes Auto battery-first: Cool Cruise is selected only by SOC>=90% or battery>=44.5C, and early board/shell/IC Auto derate tiers are removed. Battery policy is unchanged from v5.8.1: 8000mA below 44.5C, 6305mA (~30W) at 44.5C, 8000mA at 40.0C after 40s.
+description=Charge Boost v5.8.6 for iQOO Z10x Global (I2404 / PD2445F_EX / Dimensity 7300 / MT6878 / OriginOS 6), with a battery-first single-step 44.5C/40.0C pack hysteresis, emergency-only board and charger-IC backstops, 45C hard ceiling, sensor-led Auto charging, Turbo Sprint, charge limits, app-based bypass, adapter-class learning, thermal trend control, stable recovery, live request-versus-power diagnostics, and self-healing daemon supervision. v5.8.2 added false-unplug protection. v5.8.3 added private mount namespace isolation for debugfs (Play Integrity), getjson status.json refresh, and SIGUSR1 daemon wake on settings save. v5.8.4 added manual TempRoot start/stop helpers and stale service-lock recovery. v5.8.5 makes Auto battery-first: Cool Cruise is selected only by SOC>=90% or battery>=44.5C, and early board/shell/IC Auto derate tiers are removed. Battery policy is unchanged from v5.8.1: 8000mA below 44.5C, 6305mA (~30W) at 44.5C, 8000mA at 40.0C after 40s. v5.8.6 is a UI-only release: iOS 18 Liquid Glass WebUI with auto/dark/light themes and 4-language i18n (vi/en/ru/zh), header language/theme controls, language card, fully translated dynamic diagnostics/health/preview states, and chart redraw on language switch. The charging engine, thermal thresholds, and limits are identical to v5.8.5.
 
 [Hardware Facts (I2404 / MT6878 / OriginOS 6)]
 - Device DT current ceiling: 8000mA; VBUS max 11000mV; float voltage 4480mV.
@@ -50,6 +50,14 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 [v5.5.6 Battery 45C]
 - Moves module battery-temperature derating onset from 40.5C to 45.0C, with staged caps at 46.0C and 47.0C and custom-control handoff at 48.0C.
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
+
+[v5.8.6 Liquid Glass]
+- UI-only release: the charging engine, thermal thresholds, and current limits are identical to v5.8.5.
+- New iOS 18 "Liquid Glass" WebUI layer with auto/dark/light theme toggle (persisted locally) and a 4-language interface: Vietnamese, English, Russian, Simplified Chinese.
+- Language selector in the header (action sheet) plus a Language card at the top of the Advanced page; language persists locally, honors a ?lang= override, and falls back to English.
+- Static labels and dynamic WebUI output translate, including inactive reasons, voter reasons, health/CPU report reasons, battery status, diagnostic placeholders, and the session chart placeholder.
+- Fixes the "Read recent DCHG_FCC log" button not invoking its handler; preview mode outside KernelSU now shows a clear preview notice and Standby state instead of a module script error.
+- Adds iOS-style header actions, frosted bottom navigation, grouped cards, and updated v5.8.6 Liquid Glass branding.
 
 [v5.8.5 Battery-First Auto]
 - Auto mode now selects Cool Cruise only for SOC >= 90% or battery >= 44.5C. Shell (48/47.5C), charger-IC (52/51.5C), board (50/49C) and rapid-rise trend no longer trigger Cool Cruise or pin it during cooldown.

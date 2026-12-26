@@ -70,6 +70,19 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.6 Liquid Glass
+
+UI-only release: the charging engine, thermal thresholds, and current limits are identical to v5.8.5.
+
+- New iOS 18 "Liquid Glass" WebUI layer for light, dark, and auto themes, with the theme persisted locally and a header toggle that cycles auto/dark/light.
+- 4-language interface: Vietnamese (Tiếng Việt), English, Russian (Русский), and Simplified Chinese (简体中文). Every static label and dynamic status/diagnostic string is translated, including inactive reasons, voter reasons, health/CPU reason lines, Android battery status, diagnostic placeholders, and the session chart placeholder.
+- Header language button opens an action sheet; the Advanced page gains a Language card at the top. Language persists locally, honors a `?lang=` URL override, and defaults to English when the browser language is unsupported.
+- iOS-style header actions, frosted floating bottom navigation, grouped glass cards, and updated v5.8.6 Liquid Glass branding across the title, engine header, footer, and banner alt text.
+- Fixes the "Read recent DCHG_FCC log" button (its inline handler could not reach the IIFE-scoped function).
+- Preview mode outside KernelSU now shows a clear preview notice and Standby state instead of a module script error; the session chart placeholder re-translates immediately on language switch.
+- No engine changes: 8000mA DT ceiling, 44.5C -> 6305mA / 40.0C release battery guard, emergency board/IC backstops, TempRoot helpers, and all v5.8.5 behavior remain unchanged.
+
+
 ## v5.8.5 Battery-First Auto
 
 - Auto mode now selects Cool Cruise only for SOC >= 90% or battery >= 44.5C. Shell (48/47.5C), charger-IC (52/51.5C), board (50/49C) and rapid-rise trend no longer trigger Cool Cruise or pin it during cooldown.

@@ -9,7 +9,7 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.5%20Battery%20Auto-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.6%20Liquid%20Glass-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
@@ -54,7 +54,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **False-unplug protection (v5.8.2):** checks VBUS, USB present/online, and 1 s confirmation so charge-pump phase changes and 5 V ↔ 9 V/11 V handshakes never drop the request.
 - **Freeze-proof supervision (v5.6.4):** daemon migrates itself into a writable, unfrozen cgroup; watchdog checks heartbeat and real liveness every 60 s.
 - **Play Integrity clean layout (v5.7.0 / v5.8.3):** engine lives in `core/bin` with `skip_mount` (zero files over `/system`); debugfs is only touched inside a private mount namespace (`unshare -m` + `rprivate`), so nothing leaks into `/proc/1/mountinfo`.
-- **Fast WebUI:** single-file control panel served from `webroot/`, atomic `status.json` cache, and `SIGUSR1` wake so saved settings apply immediately.
+- **Liquid Glass WebUI (v5.8.6):** single-file control panel with iOS 18-inspired light/dark/auto themes and Vietnamese / English / Russian / Simplified Chinese UI, atomic `status.json` cache, and `SIGUSR1` wake so saved settings apply immediately.
 - **TempRoot helpers (v5.8.4):** manual `start_temproot.sh` / `stop_temproot.sh` for temp-root sessions, with stale lock/PID-reuse recovery.
 - **Action button & diagnostics:** hardware-key Action menu, log export (`logdump.sh`), vote-log inspection, and live thermal/power path diagnosis.
 
@@ -71,7 +71,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.5-batteryauto` (versionCode `36250`) |
+| Module version | `3578-I2404-v5.8.6-liquidglass` (versionCode `36260`) |
 | Module ID | `i2404_charge_boost` |
 
 **Only for iQOO Z10x (I2404).** Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
@@ -80,7 +80,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.5_BatteryAuto.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.5_BatteryAuto.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.6_LiquidGlass.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.6_LiquidGlass.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -139,16 +139,22 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.5 Battery Auto
+## 🧾 Recent changes — v5.8.6 Liquid Glass (WebUI)
 
-- Auto mode selects **Cool Cruise only for SOC ≥ 90 % or battery ≥ 44.5 °C**. Shell (48 / 47.5 °C), charger-IC (52 / 51.5 °C), board (50 / 49 °C), and rapid-rise trend no longer trigger Cool Cruise or pin it during cooldown.
-- Auto Cool Cruise release is **battery-only**: it exits once the pack is at or below **40.0 °C** (matching the battery-guard release floor); SOC ≥ 90 % still holds it, and an unreadable pack temperature holds the mode.
-- Removed the early 54.0 / 55.2 / 56.2 / 57.2 / 58.2 °C board voter tiers from Auto-Sprint / Auto-Balanced and Turbo Sprint; the saved 58–62 °C emergency tiers and the 44.5 °C battery guard are the active limiters.
-- Disabled the thermal-slope Auto trigger so a fast rise on shell/IC/board cannot select Cool Cruise while the pack is still below 44.5 °C.
-- **Battery guard unchanged:** 8000 mA below 44.5 °C, one-step 6305 mA at 44.5 °C, release at 40.0 °C after 40 s; 45 °C hard ceiling and emergency board/IC guards unchanged.
-- Retained: TempRoot helpers, false-unplug guards, debugfs namespace isolation, status cache refresh, SIGUSR1 wake, and watchdog fixes.
+**UI-only release — the charging engine is unchanged from v5.8.5.**
 
-**Verified on I2404:** at 43.9 °C pack Auto held `auto_sprint` and the node at 8000 mA; at 44.5 °C it transitioned to `auto_bal reason=battery_warm` and the battery guard stepped to 6305 mA; after cooldown to 40.0 °C it returned to Auto Sprint; at SOC 90 % it cleanly entered Cool Cruise.
+- New **iOS 18 Liquid Glass** WebUI layer: grouped glass cards, frosted bottom navigation, header actions, and an auto / dark / light theme toggle (persisted locally).
+- **4-language interface:** Tiếng Việt, English, Русский, 简体中文. Switch from the header language button (action sheet) or the Language card on the Advanced page; `?lang=vi|en|ru|zh` overrides the saved choice, and unsupported browsers default to English.
+- **Complete translation coverage:** static labels, inactive/voter reasons, health report reasons, Android battery status, diagnostic placeholders, preview notice, and the live session chart placeholder all follow the selected language.
+- **Fixes:** the "Read recent DCHG_FCC log" button now runs its handler; opening the WebUI outside KernelSU shows a clear preview notice and Standby state instead of a script error.
+- **Branding:** v5.8.6 Liquid Glass in the title, engine header, footer, and banner alt text.
+- **Unchanged:** 8000 mA DT ceiling, 44.5 °C → 6305 mA / 40.0 °C release battery guard, emergency-only board and IC backstops, Turbo Sprint, TempRoot helpers, and all v5.8.5 charging behavior.
+
+### Previous release — v5.8.5 Battery Auto
+
+- Auto selects **Cool Cruise only for SOC ≥ 90 % or battery ≥ 44.5 °C**; Auto Cool Cruise release is battery-only at **≤ 40.0 °C**.
+- Removed early shell/IC/board/trend Auto triggers; emergency board (58–62 °C) and charger-IC (58–61.5 °C) guards remain backstops only.
+- Battery guard unchanged: 8000 mA below 44.5 °C, 6305 mA at 44.5 °C, release at 40.0 °C after 40 s; 45 °C hard ceiling.
 
 Older versions (v5.8.4 TempRoot, v5.8.3 Hardened, v5.8.2 Plug Guard, v5.8.1 Battery-First, v5.8.0 Pack Hysteresis, v5.7.0 Integrity Layout, and the full v5.4–v5.6 series) are documented in [`changelog.md`](changelog.md).
 
@@ -157,7 +163,7 @@ Older versions (v5.8.4 TempRoot, v5.8.3 Hardened, v5.8.2 Plug Guard, v5.8.1 Batt
 ## 🙏 Credits
 
 - **Upstream lineage:** ported and adapted from the iQOO Charge Boost engine lineage (Base: **V2507A v3578**).
-- **Upstream hardening reference:** `huyzxr/v2352a-charge-boost-vi` — private mount namespace isolation, atomic status cache refresh, `SIGUSR1` wake, and false-unplug fixes adapted for I2404.
+- **Upstream WebUI & hardening reference:** `huyzxr/v2352a-charge-boost-vi` — Liquid Glass visual layer and 4-language WebUI structure ported for I2404; private mount namespace isolation, atomic status cache refresh, `SIGUSR1` wake, and false-unplug fixes adapted for I2404.
 - **I2404 native adaptation:** battery-first thermal policy, vfcs_class direct control, freeze-proof supervision, TempRoot helpers, and WebUI adjustments built and validated for the iQOO Z10x (I2404).
 
 ---
