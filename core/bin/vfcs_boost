@@ -1091,6 +1091,9 @@ bypass_charge_active() {
 # ---- I2404 v3 Auto-Adaptive, 4-Sensor Hysteresis, Ramping, Limit & Health ----
 V3_CONF="/data/adb/i2404_charge_boost.v3.conf"
 SPRINT_FLAG="/data/adb/i2404_charge_boost.sprint"
+COOL_FLAG="/data/adb/i2404_charge_boost.cool"
+COOL_STATE="/data/adb/i2404_charge_boost.cool_state"
+COOL_BRIGHTNESS=10
 FULLONCE_FLAG="/data/adb/i2404_charge_boost.fullonce"
 BYPASS_MANUAL_FLAG="/data/adb/i2404_charge_boost.bypass_manual"
 PEAKW_FILE="/data/adb/i2404_charge_boost.peakw"
@@ -1243,6 +1246,8 @@ v3_on_unplug() {
 	INPUT_FILTER_COUNT=0; VBUS_HIST_1=0; VBUS_HIST_2=0; VBUS_FILTERED=0; IBUS_HIST_1=0; IBUS_HIST_2=0; IBUS_FILTERED=0
 	V3_CABLE_WARN=0
 	if [ -f "$SPRINT_FLAG" ]; then rm -f "$SPRINT_FLAG" 2>/dev/null; fi
+	if [ -f "$COOL_FLAG" ]; then rm -f "$COOL_FLAG" 2>/dev/null; fi
+	cool_mode_restore
 	if [ -f "$FULLONCE_FLAG" ]; then rm -f "$FULLONCE_FLAG" 2>/dev/null; fi
 	# Unplug ends the session: drop the last mode reason so the WebUI does not
 	# keep displaying "Manual Turbo Sprint" after the flag was cleared.
@@ -1277,6 +1282,115 @@ v51_quiet_bg_heat() {
 	V5_QUIET_DONE=1
 	am force-stop com.google.android.googlequicksearchbox >/dev/null 2>&1 || true
 	am kill-all >/dev/null 2>&1 || true
+}
+
+# ---- v5.8.9 Charge Cool Mode ----
+# Optional, default-off, per-session heat-reduction mode. When enabled it
+# applies reversible tweaks once while charging:
+#   - screen brightness lowered (original brightness + auto mode restored)
+#   - mobile data paused (restored on off/unplug if it was enabled)
+#   - Wi-Fi hotspot paused (restarted from the saved SoftAp config)
+#   - cached background processes dropped once (am kill-all)
+# It never changes current requests, thermal thresholds, or timeout values.
+cool_hotspot_iface() {
+	local _i=""
+	_i=$(getprop wifi.tethering.interface 2>/dev/null)
+	[ -n "$_i" ] || _i="ap0"
+	echo "$_i"
+}
+
+cool_hotspot_up() {
+	local _i _ip
+	_i=$(cool_hotspot_iface)
+	_ip=$(command -v ip 2>/dev/null)
+	[ -n "$_ip" ] || _ip=/system/bin/ip
+	[ -x "$_ip" ] || return 1
+	"$_ip" -o link show "$_i" 2>/dev/null | grep -q -E 'LOWER_UP|state UP'
+}
+
+cool_hotspot_start() {
+	local _xml=/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml
+	[ -r "$_xml" ] || return 1
+	local _ssid _pass _sec _secname
+	_ssid=$(sed -n 's:.*<string name="WifiSsid">\(.*\)</string>.*:\1:p' "$_xml" 2>/dev/null | head -n 1 | sed 's/&quot;/"/g; s/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g; s/^"//; s/"$//')
+	[ -n "$_ssid" ] || return 1
+	_sec=$(sed -n 's:.*<int name="SecurityType" value="\([0-9]*\)".*:\1:p' "$_xml" 2>/dev/null | head -n 1)
+	case "$_sec" in
+		0) _secname="open" ;;
+		2) _secname="wpa3" ;;
+		3) _secname="wpa3_transition" ;;
+		*) _secname="wpa2" ;;
+	esac
+	if [ "$_secname" = "open" ]; then
+		cmd wifi start-softap "$_ssid" open >/dev/null 2>&1
+	else
+		_pass=$(sed -n 's:.*<string name="Passphrase">\(.*\)</string>.*:\1:p' "$_xml" 2>/dev/null | head -n 1 | sed 's/&quot;/"/g; s/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g')
+		[ -n "$_pass" ] || return 1
+		cmd wifi start-softap "$_ssid" "$_secname" "$_pass" >/dev/null 2>&1
+	fi
+}
+
+cool_mode_restore() {
+	[ -f "$COOL_STATE" ] || return 0
+	local _k _v _bs="" _bo="" _mo="" _ds="" _hs=""
+	while IFS='=' read -r _k _v; do
+		case "$_k" in
+			BRIGHT_SAVED) _bs="$_v" ;;
+			BRIGHT_ORIG) _bo="$_v" ;;
+			MODE_ORIG) _mo="$_v" ;;
+			DATA_STOPPED) _ds="$_v" ;;
+			HOTSPOT_STOPPED) _hs="$_v" ;;
+		esac
+	done < "$COOL_STATE" 2>/dev/null
+	if [ "$_bs" = "1" ]; then
+		case "$_bo" in ''|*[!0-9]*) ;; *) settings put system screen_brightness "$_bo" >/dev/null 2>&1 ;; esac
+		case "$_mo" in 0|1|2) settings put system screen_brightness_mode "$_mo" >/dev/null 2>&1 ;; esac
+	fi
+	if [ "$_ds" = "1" ]; then
+		svc data enable >/dev/null 2>&1
+	fi
+	if [ "$_hs" = "1" ]; then
+		if ! cool_hotspot_up; then
+			cool_hotspot_start >/dev/null 2>&1 || true
+		fi
+	fi
+	rm -f "$COOL_STATE" "$COOL_STATE.tmp" 2>/dev/null
+	log "Charge Cool Mode: restored brightness/data/hotspot settings"
+	return 0
+}
+
+cool_mode_apply() {
+	# Already applied for this session; keep the user's later manual changes.
+	[ -f "$COOL_STATE" ] && return 0
+	local _bo="" _mo="" _bs=0 _ds=0 _hs=0 _cur=""
+	_cur=$(settings get system screen_brightness 2>/dev/null)
+	case "$_cur" in ''|*[!0-9]*) _cur="" ;; esac
+	if [ -n "$_cur" ]; then
+		_mo=$(settings get system screen_brightness_mode 2>/dev/null)
+		case "$_mo" in
+			0|1|2) _bo="$_cur"; _bs=1 ;;
+			*) _mo="" ;;
+		esac
+	fi
+	_cur=$(settings get global mobile_data 2>/dev/null)
+	[ "$_cur" = "1" ] && _ds=1
+	if cool_hotspot_up; then _hs=1; fi
+	printf 'BRIGHT_SAVED=%s\nBRIGHT_ORIG=%s\nMODE_ORIG=%s\nDATA_STOPPED=%s\nHOTSPOT_STOPPED=%s\n' \
+		"$_bs" "${_bo:-0}" "${_mo:-0}" "$_ds" "$_hs" > "$COOL_STATE.tmp" 2>/dev/null && \
+		mv -f "$COOL_STATE.tmp" "$COOL_STATE" 2>/dev/null || return 1
+	if [ "$_bs" = "1" ]; then
+		settings put system screen_brightness_mode 0 >/dev/null 2>&1
+		settings put system screen_brightness "$COOL_BRIGHTNESS" >/dev/null 2>&1
+	fi
+	if [ "$_ds" = "1" ]; then
+		svc data disable >/dev/null 2>&1
+	fi
+	if [ "$_hs" = "1" ]; then
+		cmd wifi stop-softap >/dev/null 2>&1 || true
+	fi
+	am kill-all >/dev/null 2>&1 || true
+	log "Charge Cool Mode: enabled (brightness ${_bo:-na}->${COOL_BRIGHTNESS}, mobile_data_paused=${_ds}, hotspot_paused=${_hs})"
+	return 0
 }
 
 read_temp_usb() {
@@ -4848,6 +4962,12 @@ do_once() {
 	# I2404 v3: Evaluate Turbo Sprint & Auto-Adaptive environment mode
 	local _v3_sprint=0 _v3_scr=0 _v3_call=0 _tic="" _tsh="" _tusb=""
 	[ -f "$SPRINT_FLAG" ] && _v3_sprint=1
+	# v5.8.9: Charge Cool Mode (one-shot reversible heat reductions)
+	if [ -f "$COOL_FLAG" ]; then
+		cool_mode_apply
+	elif [ -f "$COOL_STATE" ]; then
+		cool_mode_restore
+	fi
 	_v3_scr=$(read_screen_on)
 	[ "$_v3_scr" = "0" ] && v51_quiet_bg_heat
 	_v3_call=$(read_calling_state)
@@ -6684,6 +6804,10 @@ daemon_cleanup() {
 			;;
 	esac
 	batt_guard_reset
+	if [ -f "$COOL_STATE" ] || [ -f "$COOL_FLAG" ]; then
+		rm -f "$COOL_FLAG" 2>/dev/null
+		cool_mode_restore
+	fi
 	rm -f "$PIDFILE" 2>/dev/null
 	release_run_lock
 	return "$_rc"
@@ -6710,12 +6834,22 @@ loop() {
 
 	load_profile   # Also updates load_safe_table
 
+	# v5.8.9: restore any Charge Cool Mode changes left by a previous run.
+	# If the charger is still online, keep the flag so do_once re-applies it;
+	# otherwise clear stale per-session state.
+	read_online_fast
+	if [ -f "$COOL_STATE" ]; then
+		cool_mode_restore
+	fi
+	if [ "$ONLINE_FAST" != "1" ]; then
+		rm -f "$COOL_FLAG" 2>/dev/null
+	fi
+
 	# ★ v5.6.6: if the daemon is starting while a charge is already active
 	#   (watchdog restart, module update, manual restart), prime the guard from
 	#   the live pack temperature instead of dropping to L0. A cold boot while
 	#   unplugged still resets cleanly, and a real plug-in is still detected by
 	#   the 0 -> 1 transition below.
-	read_online_fast
 	if [ "$ONLINE_FAST" = "1" ]; then
 		batt_guard_prime
 	else
@@ -6817,6 +6951,7 @@ loop() {
 				PAUSED_ON=1
 				# 撤掉干预：判决层解 force + sysfs 交回 + 属性/场景回原值
 				restore_to_system
+				if [ -f "$COOL_STATE" ]; then cool_mode_restore; fi
 				log "Boost paused: cleared inject/node/props/scene; daemon idling"
 			fi
 			# ★ v3569：暂停态同样不刷 status.json（理由同上，前端直读）
@@ -7411,9 +7546,10 @@ emit_json() {
 	_J="${_J}\"dev\":{\"class\":\"${_S_devc}\",\"model\":\"${_S_devm}\"},"
 	v3_load_conf
 	v4_load_conf
-	local _v3_spr=0 _v3_fo=0 _v3_bm=0 _v3_bs=0 _v3_tic="" _v3_tsh="" _v3_tusb="" _v3_adp=0 _v3_scr=0 _v3_call=0
+	local _v3_spr=0 _v3_cool=0 _v3_fo=0 _v3_bm=0 _v3_bs=0 _v3_tic="" _v3_tsh="" _v3_tusb="" _v3_adp=0 _v3_scr=0 _v3_call=0
 	local _v3_soh="" _v3_cyc="" _v3_fcc="" _v3_eta="" _v3_pw=0 _v3_cw=0 _v3_em="aggressive"
 	[ -f "$SPRINT_FLAG" ] && _v3_spr=1
+	[ -f "$COOL_FLAG" ] && _v3_cool=1
 	[ -f "$FULLONCE_FLAG" ] && _v3_fo=1
 	[ -f "$BYPASS_MANUAL_FLAG" ] && _v3_bm=1
 	bypass_charge_active && _v3_bs=1
@@ -7459,7 +7595,7 @@ emit_json() {
 	[ -f "$MODE_REASON_FILE" ] && read -r _json_mode_reason < "$MODE_REASON_FILE" 2>/dev/null
 	case "$_json_mode_reason" in ''|*[!a-z0-9_]* ) _json_mode_reason="unknown" ;; esac
 	_J="${_J}\"caps\":{\"warn\":${_j_cwarn},\"capA\":${_j_ccapa},\"capB\":${_j_ccapb},\"release\":${_j_crel},\"recover\":${_j_crec},\"capAVal\":${_j_capaV},\"capBVal\":${_j_capbV}},"
-	_J="${_J}\"v3\":{\"autoAdapt\":${V3_AUTO_ADAPT},\"nightMode\":${V3_NIGHT_MODE},\"chgLimit\":${V3_CHG_LIMIT},\"sprint\":${_v3_spr},\"fullOnce\":${_v3_fo},\"bypassManual\":${_v3_bm},\"bypassSys\":${_v3_bs},\"effMode\":\"${_v3_em}\",\"modeReason\":\"${_json_mode_reason}\",\"adapterW\":${_v3_adp},\"adapterClass\":\"${_v3_adapter_class}\",\"learnedCap\":${_v3_learned_cap},\"recoveryCause\":\"${RECOVERY_LAST_CAUSE}\",\"recoveryFailures\":${RECOVERY_FAILURES},\"recoveryHoldUntil\":${RECOVERY_HOLD_UNTIL},\"tempChgIc\":${_v3_tic},\"tempShell\":${_v3_tsh},\"tempUsb\":${_v3_tusb},\"screenOn\":${_v3_scr},\"onCall\":${_v3_call},\"soh\":${_v3_soh},\"cycles\":${_v3_cyc},\"fccMah\":${_v3_fcc},\"etaSec\":${_v3_eta},\"peakMw\":${_v3_pw},\"cableWarn\":${_v3_cw}}"
+	_J="${_J}\"v3\":{\"autoAdapt\":${V3_AUTO_ADAPT},\"nightMode\":${V3_NIGHT_MODE},\"chgLimit\":${V3_CHG_LIMIT},\"sprint\":${_v3_spr},\"cool\":${_v3_cool},\"fullOnce\":${_v3_fo},\"bypassManual\":${_v3_bm},\"bypassSys\":${_v3_bs},\"effMode\":\"${_v3_em}\",\"modeReason\":\"${_json_mode_reason}\",\"adapterW\":${_v3_adp},\"adapterClass\":\"${_v3_adapter_class}\",\"learnedCap\":${_v3_learned_cap},\"recoveryCause\":\"${RECOVERY_LAST_CAUSE}\",\"recoveryFailures\":${RECOVERY_FAILURES},\"recoveryHoldUntil\":${RECOVERY_HOLD_UNTIL},\"tempChgIc\":${_v3_tic},\"tempShell\":${_v3_tsh},\"tempUsb\":${_v3_tusb},\"screenOn\":${_v3_scr},\"onCall\":${_v3_call},\"soh\":${_v3_soh},\"cycles\":${_v3_cyc},\"fccMah\":${_v3_fcc},\"etaSec\":${_v3_eta},\"peakMw\":${_v3_pw},\"cableWarn\":${_v3_cw}}"
 	_J="${_J},\"v4\":{\"bypassMinSoc\":${V4_BYPASS_MIN_SOC},\"bypassApps\":\"${V4_BYPASS_APPS}\",\"nightStart\":${V4_NIGHT_START},\"nightEnd\":${V4_NIGHT_END},\"notifyEn\":${V4_NOTIFY_EN}}"
 	_J="${_J},\"ts\":$(date +%s 2>/dev/null)}"
 	echo "$_J"
@@ -7815,6 +7951,10 @@ set_cal() {
 
 # ---------------- Entry point ----------------
 case "$1" in
+	cool_restore)
+		cool_mode_restore
+		echo "OK: cool settings restored"
+		;;
 	start)
 		rm -f "$STOP_FLAG" 2>/dev/null
 		if daemon_running; then
@@ -7883,6 +8023,8 @@ case "$1" in
 
 		# ③ sysfs 申请层：交回系统（天玑机唯一可用通道）
 		rwhat=$(restore_to_system)
+		rm -f "$COOL_FLAG" 2>/dev/null
+		cool_mode_restore
 
 # ④ （v3562：防掉档已移除，无需还原属性/场景）
 
@@ -7936,6 +8078,7 @@ case "$1" in
 		else
 			echo "Boost paused: flag written (daemon not running; stays paused on start)"
 		fi
+		if [ -f "$COOL_STATE" ]; then cool_mode_restore; fi
 		# ★★ v3558：立即刷新 status.json。守护的 refresh_cache 空闲态是 30 秒一次，
 		#   不主动刷的话，WebUI 里 paused 会滞后 20~30 秒才变 true（实测）。
 		refresh_cache >/dev/null 2>&1
@@ -7995,6 +8138,8 @@ case "$1" in
 			echo "Handed back to stock. Method: ${rwhat:-unknown}"
 			echo "Current node value: $(cat "$NODE" 2>/dev/null)"
 		fi
+		rm -f "$COOL_FLAG" 2>/dev/null
+		cool_mode_restore
 		batt_guard_reset
 		;;
 	profile)
@@ -9077,6 +9222,16 @@ case "$1" in
 				else rm -f "$SPRINT_FLAG" 2>/dev/null; fi
 				echo "OK: sprint=${3:-0}"
 				;;
+			cool)
+				if [ "$3" = "1" ]; then
+					: > "$COOL_FLAG" 2>/dev/null
+					echo "OK: cool=1"
+				else
+					rm -f "$COOL_FLAG" 2>/dev/null
+					cool_mode_restore
+					echo "OK: cool=0"
+				fi
+				;;
 			bypass_manual)
 				if [ "$3" = "1" ]; then
 					: > "$BYPASS_MANUAL_FLAG" 2>/dev/null
@@ -9089,7 +9244,7 @@ case "$1" in
 				echo "OK: bypass_manual=${3:-0}"
 				;;
 			*)
-				echo "Usage: $0 v3set {auto_adapt|night_mode|chg_limit|full_once|sprint|bypass_manual} <val>"
+				echo "Usage: $0 v3set {auto_adapt|night_mode|chg_limit|full_once|sprint|cool|bypass_manual} <val>"
 				exit 1
 				;;
 		esac

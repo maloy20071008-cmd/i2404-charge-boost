@@ -591,6 +591,7 @@ _stop_watchdog
 #   现在直接复用模块实现，从根上消除两条链的分叉。
 UNINST_RESTORE_BY=""
 if [ -x "$BOOST" ]; then
+	"$BOOST" cool_restore >/dev/null 2>&1
 	_r=$("$BOOST" restore 2>/dev/null)
 	case "$_r" in
 		*Restored\ stock*|*Handed\ back*)
@@ -610,6 +611,7 @@ rm -f /data/adb/i2404_charge_boost.beat
 rm -f /data/adb/i2404_charge_boost.mark
 rm -f /data/adb/i2404_charge_boost.v3.conf
 rm -f /data/adb/i2404_charge_boost.sprint
+rm -f /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_state
 rm -f /data/adb/i2404_charge_boost.fullonce
 rm -f /data/adb/i2404_charge_boost.bypass_manual
 rm -f /data/adb/i2404_charge_boost.peakw

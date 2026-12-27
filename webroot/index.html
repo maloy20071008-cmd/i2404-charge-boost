@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>iQOO Z10x Charge Boost v5.8.8</title>
+<title>iQOO Z10x Charge Boost v5.8.9</title>
 <style>
 /* ============================================================
    iQOO Z10 Turbo+ 充电加速 · 控制台样式（I2404 原生适配）
@@ -1995,7 +1995,7 @@ body::before{background:radial-gradient(70% 32% at 0% 0%,color-mix(in srgb,var(-
 
 
 /* ============================================================
-   v5.8.8 Limit Band (iOS 18) theme layer
+   v5.8.9 Cool Mode (iOS 18) theme layer
    Ported from the V2352A multilingual WebUI, adapted to I2404.
    This layer is intentionally last so it overrides the earlier
    Material 3 / Expressive token blocks.
@@ -3384,7 +3384,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
        机型适配卡 —— iQOO Z10 Turbo+ (I2404 / MT6878) 原生适配
        ============================================================ -->
   <div class="hero-banner">
-    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.8" data-i18n-alt="bannerAlt">
+    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.9" data-i18n-alt="bannerAlt">
   </div>
 
   <div class="mi-card devinfo">
@@ -3411,7 +3411,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 
   <div class="v3-card" id="v3Card">
     <div class="v3-hdr">
-      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.8 Limit Band</span>
+      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.9 Cool Mode</span>
       <span class="v3-badge" id="v3ModeBadge">Auto-Adaptive</span>
     </div>
     <div class="v3-warn" id="v3CableWarn" data-i18n="v3CableWarn">Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.</div>
@@ -3433,6 +3433,10 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
         <span class="qt" data-i18n="v3Sprint">Turbo Sprint</span>
         <span class="qs" id="v3LblSprint" data-i18n="qOff8000">OFF · 8000mA</span>
       </button>
+      <button type="button" class="v4-qbtn cyan" id="v3BtnCool">
+        <span class="qt" data-i18n="v3Cool">Charge Cool Mode</span>
+        <span class="qs" id="v3LblCool" data-i18n="coolOff">OFF · Cool</span>
+      </button>
       <button type="button" class="v4-qbtn cyan" id="v3BtnBypass">
         <span class="qt" data-i18n="v3Bypass">Bypass Power</span>
         <span class="qs" id="v3LblBypass" data-i18n="bypassOff">OFF · Any App</span>
@@ -3442,6 +3446,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
         <span class="qs" id="v3LblFullOnce" data-i18n="fullOnceOff">OFF · 100%</span>
       </button>
     </div>
+    <div class="v3-warn" id="v3CoolNote" style="display:none" data-i18n="coolNote">Charge Cool Mode: screen dimmed, mobile data and hotspot paused while charging. Restored on unplug or when turned off.</div>
 
     <div class="v4-chart-wrap">
       <div class="v4-chart-hdr">
@@ -3893,7 +3898,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
   <!-- Footer -->
   <div class="credit">
     <div class="credit-l1">iQOO Z10x Global (I2404)</div>
-    <div class="credit-l2" data-i18n="footerEdition">I2404 Native Edition v5.8.8 Limit Band · OriginOS 6</div>
+    <div class="credit-l2" data-i18n="footerEdition">I2404 Native Edition v5.8.9 Cool Mode · OriginOS 6</div>
     <div class="credit-l3" data-i18n-html="footerEngine">Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version</div>
   </div>
 
@@ -3944,7 +3949,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 "use strict";
 var I18N_DICT = {
 "en": {
-"pageTitle": "iQOO Z10x Charge Boost v5.8.8",
+"pageTitle": "iQOO Z10x Charge Boost v5.8.9",
 "subTitle": "Charge Boost Service",
 "loading": "Loading",
 "loadingEllipsis": "Loading...",
@@ -3966,7 +3971,7 @@ var I18N_DICT = {
 "set": "Set",
 "to": "to",
 "tip": "Tip",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.9",
 "disabled": "Disabled",
 "unknown": "unknown",
 "unknownReason": "Unknown reason",
@@ -3984,7 +3989,7 @@ var I18N_DICT = {
 "devPeak": "Theoretical Peak",
 "devCap": "Current Limit",
 "devChan": "Inject Channel",
-"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
+"engineTitle": "Z10x Smart Engine · v5.8.9 Cool Mode",
 "autoAdaptive": "Auto-Adaptive",
 "v3CableWarn": "Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.",
 "v3ChgIc": "Charger IC",
@@ -3996,6 +4001,7 @@ var I18N_DICT = {
 "v3Peak": "Peak/FCC",
 "v3Eta": "ETA Full",
 "v3Sprint": "Turbo Sprint",
+"v3Cool": "Charge Cool Mode",
 "v3Bypass": "Bypass Power",
 "v3FullOnce": "Full Once",
 "v4Curve": "Live Session Curve",
@@ -4148,7 +4154,7 @@ var I18N_DICT = {
 "navHome": "Home",
 "navCharging": "Charging",
 "navAdvanced": "Advanced",
-"footerEdition": "I2404 Native Edition v5.8.8 Limit Band · OriginOS 6",
+"footerEdition": "I2404 Native Edition v5.8.9 Cool Mode · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version",
 "staticCap": "Static Cap",
 "safeNote": "Enter <b>0</b> = no extra cap (recommended; governed by Limit × Thermal Derate).",
@@ -4393,6 +4399,9 @@ var I18N_DICT = {
 "recoveryTail": ". The module retries from its learned native-step ceiling after stability returns.",
 "sprintOn": "ON · up to 95%",
 "qOff8000": "OFF · 8000mA",
+"coolOn": "ON · Cooling",
+"coolOff": "OFF · Cool",
+"coolNote": "Charge Cool Mode: screen dimmed, mobile data and hotspot paused while charging. Restored on unplug or when turned off.",
 "bypassOn": "ACTIVE · Wall",
 "bypassOff": "OFF · Any App",
 "fullOnceOn": "ACTIVE · 100%",
@@ -4401,6 +4410,7 @@ var I18N_DICT = {
 "chartLast": "{w}W · {tc}°C",
 "toastAuto": "Auto-Adaptive {state}",
 "toastSprint": "Turbo Sprint {state}",
+"toastCool": "Charge Cool Mode {state}",
 "toastBypass": "Bypass Charging {state}",
 "toastNight": "Night Gentle {state}",
 "toastFullOnceOn": "Full Charge Once ON",
@@ -4428,7 +4438,7 @@ var I18N_DICT = {
 "votWhyNoPort": "No DCHG_FCC current port on device"
 },
 "vi": {
-"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.8",
+"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.9",
 "subTitle": "Dịch vụ tăng tốc sạc",
 "loading": "Đang tải",
 "loadingEllipsis": "Đang tải...",
@@ -4450,7 +4460,7 @@ var I18N_DICT = {
 "set": "Đặt",
 "to": "đến",
 "tip": "Gợi ý",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.9",
 "disabled": "Chưa bật",
 "unknown": "không rõ",
 "unknownReason": "Không rõ lý do",
@@ -4468,7 +4478,7 @@ var I18N_DICT = {
 "devPeak": "Đỉnh lý thuyết",
 "devCap": "Giới hạn dòng",
 "devChan": "Kênh tiêm",
-"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
+"engineTitle": "Z10x Smart Engine · v5.8.9 Cool Mode",
 "autoAdaptive": "Tự thích ứng",
 "v3CableWarn": "Cảnh báo cáp / cổng USB-C: nhiệt độ cổng cao hoặc điện áp VBUS sụt giảm.",
 "v3ChgIc": "IC sạc",
@@ -4480,6 +4490,7 @@ var I18N_DICT = {
 "v3Peak": "Đỉnh/FCC",
 "v3Eta": "Còn đầy",
 "v3Sprint": "Turbo Sprint",
+"v3Cool": "Chế độ làm mát khi sạc",
 "v3Bypass": "Nguồn Bypass",
 "v3FullOnce": "Sạc đầy một lần",
 "v4Curve": "Đường cong phiên sạc",
@@ -4632,7 +4643,7 @@ var I18N_DICT = {
 "navHome": "Trang chủ",
 "navCharging": "Sạc",
 "navAdvanced": "Nâng cao",
-"footerEdition": "Bản gốc I2404 v5.8.8 Limit Band · OriginOS 6",
+"footerEdition": "Bản gốc I2404 v5.8.9 Cool Mode · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC trực tiếp<br>Xem phiên bản trong thông tin mô-đun",
 "staticCap": "Trần tĩnh",
 "safeNote": "Nhập <b>0</b> = không giới hạn thêm (khuyến nghị; theo Giới hạn × Giảm nhiệt).",
@@ -4877,6 +4888,9 @@ var I18N_DICT = {
 "recoveryTail": ". Module thử lại từ trần bước gốc đã học sau khi ổn định trở lại.",
 "sprintOn": "BẬT · tới 95%",
 "qOff8000": "TẮT · 8000mA",
+"coolOn": "BẬT · Làm mát",
+"coolOff": "TẮT · Mát",
+"coolNote": "Chế độ làm mát khi sạc: giảm độ sáng màn hình, tạm dừng dữ liệu di động và điểm phát sóng khi đang sạc. Khôi phục khi rút sạc hoặc tắt.",
 "bypassOn": "ĐANG BẬT · Nguồn tường",
 "bypassOff": "TẮT · Mọi ứng dụng",
 "fullOnceOn": "ĐANG BẬT · 100%",
@@ -4885,6 +4899,7 @@ var I18N_DICT = {
 "chartLast": "{w}W · {tc}°C",
 "toastAuto": "Tự thích ứng {state}",
 "toastSprint": "Turbo Sprint {state}",
+"toastCool": "Chế độ làm mát khi sạc {state}",
 "toastBypass": "Nguồn Bypass {state}",
 "toastNight": "Ban đêm dịu nhẹ {state}",
 "toastFullOnceOn": "Sạc đầy một lần BẬT",
@@ -4912,7 +4927,7 @@ var I18N_DICT = {
 "votWhyNoPort": "Không có cổng dòng DCHG_FCC trên thiết bị"
 },
 "ru": {
-"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.8",
+"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.9",
 "subTitle": "Служба ускорения зарядки",
 "loading": "Загрузка",
 "loadingEllipsis": "Загрузка...",
@@ -4934,7 +4949,7 @@ var I18N_DICT = {
 "set": "Задать",
 "to": "до",
 "tip": "Совет",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.9",
 "disabled": "Отключено",
 "unknown": "неизвестно",
 "unknownReason": "Причина неизвестна",
@@ -4952,7 +4967,7 @@ var I18N_DICT = {
 "devPeak": "Теоретический пик",
 "devCap": "Лимит тока",
 "devChan": "Канал подачи",
-"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
+"engineTitle": "Z10x Smart Engine · v5.8.9 Cool Mode",
 "autoAdaptive": "Автоадаптация",
 "v3CableWarn": "Предупреждение кабеля / USB-C: высокая температура порта или просадка напряжения VBUS.",
 "v3ChgIc": "Контроллер заряда",
@@ -4964,6 +4979,7 @@ var I18N_DICT = {
 "v3Peak": "Пик/FCC",
 "v3Eta": "До 100%",
 "v3Sprint": "Turbo Sprint",
+"v3Cool": "Режим охлаждения при зарядке",
 "v3Bypass": "Питание в обход",
 "v3FullOnce": "Полный заряд раз",
 "v4Curve": "График текущей сессии",
@@ -5116,7 +5132,7 @@ var I18N_DICT = {
 "navHome": "Главная",
 "navCharging": "Зарядка",
 "navAdvanced": "Дополнительно",
-"footerEdition": "Нативная версия I2404 v5.8.8 Limit Band · OriginOS 6",
+"footerEdition": "Нативная версия I2404 v5.8.9 Cool Mode · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · прямое управление DCHG_FCC<br>Версия — в информации о модуле",
 "staticCap": "Статический лимит",
 "safeNote": "Введите <b>0</b> = без доп. ограничения (рекомендуется; действует Лимит × Термоснижение).",
@@ -5361,6 +5377,9 @@ var I18N_DICT = {
 "recoveryTail": ". Модуль повторит с изученного нативного потолка после восстановления стабильности.",
 "sprintOn": "ВКЛ · до 95%",
 "qOff8000": "ВЫКЛ · 8000mA",
+"coolOn": "ВКЛ · Охлаждение",
+"coolOff": "ВЫКЛ · Холод",
+"coolNote": "Режим охлаждения при зарядке: экран приглушается, мобильные данные и точка доступа приостанавливаются во время зарядки. Восстанавливается при отключении или выключении режима.",
 "bypassOn": "АКТИВНО · Сеть",
 "bypassOff": "ВЫКЛ · Любое приложение",
 "fullOnceOn": "АКТИВНО · 100%",
@@ -5369,6 +5388,7 @@ var I18N_DICT = {
 "chartLast": "{w}W · {tc}°C",
 "toastAuto": "Автоадаптация {state}",
 "toastSprint": "Turbo Sprint {state}",
+"toastCool": "Режим охлаждения при зарядке {state}",
 "toastBypass": "Питание в обход {state}",
 "toastNight": "Ночной щадящий {state}",
 "toastFullOnceOn": "Полный заряд раз ВКЛ",
@@ -5396,7 +5416,7 @@ var I18N_DICT = {
 "votWhyNoPort": "На устройстве нет порта тока DCHG_FCC"
 },
 "zh": {
-"pageTitle": "iQOO Z10x 充电加速 v5.8.8",
+"pageTitle": "iQOO Z10x 充电加速 v5.8.9",
 "subTitle": "充电加速服务",
 "loading": "加载中",
 "loadingEllipsis": "加载中...",
@@ -5418,7 +5438,7 @@ var I18N_DICT = {
 "set": "设定",
 "to": "至",
 "tip": "提示",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.9",
 "disabled": "未启用",
 "unknown": "未知",
 "unknownReason": "原因未知",
@@ -5436,7 +5456,7 @@ var I18N_DICT = {
 "devPeak": "理论峰值",
 "devCap": "电流上限",
 "devChan": "注入通道",
-"engineTitle": "Z10x 智能引擎 · v5.8.8 Limit Band",
+"engineTitle": "Z10x 智能引擎 · v5.8.9 Cool Mode",
 "autoAdaptive": "自适应",
 "v3CableWarn": "线缆 / USB-C 接口警告：检测到接口高温或 VBUS 电压跌落。",
 "v3ChgIc": "充电 IC",
@@ -5448,6 +5468,7 @@ var I18N_DICT = {
 "v3Peak": "峰值/FCC",
 "v3Eta": "预计充满",
 "v3Sprint": "极速冲刺",
+"v3Cool": "充电降温模式",
 "v3Bypass": "旁路供电",
 "v3FullOnce": "单次充满",
 "v4Curve": "本次充电曲线",
@@ -5600,7 +5621,7 @@ var I18N_DICT = {
 "navHome": "首页",
 "navCharging": "充电",
 "navAdvanced": "高级",
-"footerEdition": "I2404 原生版 v5.8.8 Limit Band · OriginOS 6",
+"footerEdition": "I2404 原生版 v5.8.9 Cool Mode · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC 直控<br>版本号见模块信息",
 "staticCap": "静态封顶",
 "safeNote": "填 <b>0</b> = 不额外封顶（推荐；由 上限 × 温度降额 决定）。",
@@ -5845,6 +5866,9 @@ var I18N_DICT = {
 "recoveryTail": "。稳定恢复后模块将从已学习的原生档上限重试。",
 "sprintOn": "开 · 最高 95%",
 "qOff8000": "关 · 8000mA",
+"coolOn": "开 · 降温中",
+"coolOff": "关 · 降温",
+"coolNote": "充电降温模式：充电时降低屏幕亮度，暂停移动数据和热点；拔掉充电器或关闭后自动恢复。",
 "bypassOn": "生效 · 墙插供电",
 "bypassOff": "关 · 任意应用",
 "fullOnceOn": "生效 · 100%",
@@ -5853,6 +5877,7 @@ var I18N_DICT = {
 "chartLast": "{w}W · {tc}°C",
 "toastAuto": "自适应 {state}",
 "toastSprint": "极速冲刺 {state}",
+"toastCool": "充电降温模式{state}",
 "toastBypass": "旁路供电 {state}",
 "toastNight": "夜间温和 {state}",
 "toastFullOnceOn": "单次充满 开",
@@ -5882,7 +5907,7 @@ var I18N_DICT = {
 };
 
 // ============================================================
-//  Language / Theme (v5.8.8 Limit Band)
+//  Language / Theme (v5.8.9 Cool Mode)
 //  Default language: ?lang= > localStorage > browser language > en
 // ============================================================
 var LANG_KEY = 'vfcs_ios_lang_v1';
@@ -9223,7 +9248,7 @@ function bind(){
 }
 
 // ---- I2404 v5.3.1 Smart Engine (inside IIFE — native exec/BIN/tick/toast) ----
-var V3_STATE = { auto_adapt:1, night_mode:0, chg_limit:100, sprint:0, full_once:0, bypass_manual:0 };
+var V3_STATE = { auto_adapt:1, night_mode:0, chg_limit:100, sprint:0, cool:0, full_once:0, bypass_manual:0 };
 var V4_STATE = { bypassMinSoc:40, bypassApps:'', nightStart:23, nightEnd:6, notifyEn:1 };
 var V4_LAST_HIST_MS = 0;
 
@@ -9245,6 +9270,7 @@ function renderV3V4(d){
     V3_STATE.night_mode = Number(v.nightMode) ? 1 : 0;
     V3_STATE.chg_limit = Number(v.chgLimit) || 100;
     V3_STATE.sprint = Number(v.sprint) ? 1 : 0;
+    V3_STATE.cool = Number(v.cool) ? 1 : 0;
     V3_STATE.full_once = Number(v.fullOnce) ? 1 : 0;
     V3_STATE.bypass_manual = Number(v.bypassManual) ? 1 : 0;
 
@@ -9316,6 +9342,9 @@ function renderV3V4(d){
       setText(lblId, on ? onSub : offSub);
     };
     setQ('v3BtnSprint', 'v3LblSprint', V3_STATE.sprint, _tr('sprintOn'), _tr('qOff8000'));
+    setQ('v3BtnCool', 'v3LblCool', V3_STATE.cool, _tr('coolOn'), _tr('coolOff'));
+    var coolNote = $('v3CoolNote');
+    if (coolNote) coolNote.style.display = V3_STATE.cool ? 'block' : 'none';
     setQ('v3BtnBypass', 'v3LblBypass', V3_STATE.bypass_manual || Number(v.bypassSys), _tr('bypassOn'), _tr('bypassOff'));
     setQ('v3BtnFullOnce', 'v3LblFullOnce', V3_STATE.full_once, _tr('fullOnceOn'), _tr('fullOnceOff'));
 
@@ -9423,6 +9452,7 @@ function bindV3V4(){
   var stTxt = function(n){ return n ? _tr('on') : _tr('off'); };
   onClick('v3BtnAuto', function(){ var n = V3_STATE.auto_adapt ? 0 : 1; V3_STATE.auto_adapt = n; v34Run('v3set auto_adapt ' + n, _tr('toastAuto', {state: stTxt(n)})); });
   onClick('v3BtnSprint', function(){ var n = V3_STATE.sprint ? 0 : 1; V3_STATE.sprint = n; v34Run('v3set sprint ' + n, _tr('toastSprint', {state: stTxt(n)})); });
+  onClick('v3BtnCool', function(){ var n = V3_STATE.cool ? 0 : 1; V3_STATE.cool = n; v34Run('v3set cool ' + n, _tr('toastCool', {state: stTxt(n)})); });
   onClick('v3BtnBypass', function(){ var n = V3_STATE.bypass_manual ? 0 : 1; V3_STATE.bypass_manual = n; v34Run('v3set bypass_manual ' + n, _tr('toastBypass', {state: stTxt(n)})); });
   onClick('v3BtnNight', function(){ var n = V3_STATE.night_mode ? 0 : 1; V3_STATE.night_mode = n; v34Run('v3set night_mode ' + n, _tr('toastNight', {state: stTxt(n)})); });
   onClick('v3BtnFullOnce', function(){ var n = V3_STATE.full_once ? 0 : 1; V3_STATE.full_once = n; v34Run('v3set full_once ' + n, n ? _tr('toastFullOnceOn') : _tr('toastFullOnceOff')); });

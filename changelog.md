@@ -70,6 +70,14 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.9 Cool Mode
+
+- Adds **Charge Cool Mode**: optional, default-off, per-session heat-reduction toggle in the WebUI. While charging it lowers screen brightness (saves/restores brightness and auto-brightness mode), pauses mobile data, pauses the Wi-Fi hotspot (restarts it from the saved SoftAp config), and drops cached background apps once (`am kill-all`).
+- All changes are reversible: original brightness, mobile-data state, and hotspot are restored when turned off, when the charger is unplugged, on daemon stop/pause, and on boot recovery.
+- Charging behavior is unchanged: 8000mA ceiling, 44.5C/44.0C battery guard, 45C hard ceiling, Auto fast band, and emergency guards remain identical. Charge Cool Mode only reduces phone heat so the pack reaches the guard later.
+- WebUI adds the Charge Cool Mode button and note in all four languages (en/vi/ru/zh); version branding bumped to v5.8.9 Cool Mode.
+
+
 ## v5.8.8 Limit Band
 
 - Auto fast-charge band now follows the active charge limit: Turbo Sprint (8000mA) runs until 10% below the limit (limit 90% -> fast to 80%, limit 100% -> fast to 90%; 85% -> 75%, 95% -> 85%, 80% -> 70%).

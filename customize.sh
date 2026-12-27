@@ -15,7 +15,7 @@ rm -rf "$MODPATH/system" 2>/dev/null
 
 ui_print "=========================================="
 ui_print "  iQOO Z10x Charge Boost (I2404)"
-ui_print "  Version : v5.8.8 Limit Band"
+ui_print "  Version : v5.8.9 Cool Mode"
 ui_print "  Channel : vfcs_class/fchg_fcc_ma"
 ui_print "  Thermal : 44.5C -> 6305mA, release 44.0C; Auto fast to limit-10%, Cool Cruise last 10%; board/IC emergency 58-60C"
 ui_print "  Layout  : core/bin (skip_mount, 0 system overlay)"
