@@ -95,7 +95,7 @@ if [ -f /data/adb/i2404_charge_boost.cool_state ]; then
 	sh "$BOOST" cool_restore >/dev/null 2>&1
 fi
 # I2404 v3: clear temporary session flags on boot so nothing stays stuck after reboot
-rm -f /data/adb/i2404_charge_boost.sprint /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_state /data/adb/i2404_charge_boost.fullonce /data/adb/i2404_charge_boost.bypass_manual /data/adb/i2404_charge_boost.peakw /data/adb/i2404_charge_boost.history.csv /data/adb/i2404_charge_boost.mode_reason /data/adb/i2404_charge_boost.mode_reason.tmp 2>/dev/null
+rm -f /data/adb/i2404_charge_boost.sprint /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_off /data/adb/i2404_charge_boost.cool_state /data/adb/i2404_charge_boost.fullonce /data/adb/i2404_charge_boost.bypass_manual /data/adb/i2404_charge_boost.peakw /data/adb/i2404_charge_boost.history.csv /data/adb/i2404_charge_boost.mode_reason /data/adb/i2404_charge_boost.mode_reason.tmp 2>/dev/null
 rm -f /data/adb/i2404_charge_boost.battguard /data/adb/i2404_charge_boost.autostart.ts /data/adb/i2404_charge_boost.watchdog.ts "$STOP_FLAG" 2>/dev/null
 [ -w /sys/class/cms_class/game_bypass_charge_flag ] && echo 0 > /sys/class/cms_class/game_bypass_charge_flag 2>/dev/null
 

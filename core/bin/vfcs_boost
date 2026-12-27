@@ -1092,6 +1092,7 @@ bypass_charge_active() {
 V3_CONF="/data/adb/i2404_charge_boost.v3.conf"
 SPRINT_FLAG="/data/adb/i2404_charge_boost.sprint"
 COOL_FLAG="/data/adb/i2404_charge_boost.cool"
+COOL_OFF_FLAG="/data/adb/i2404_charge_boost.cool_off"
 COOL_STATE="/data/adb/i2404_charge_boost.cool_state"
 COOL_BRIGHTNESS=10
 FULLONCE_FLAG="/data/adb/i2404_charge_boost.fullonce"
@@ -1247,6 +1248,7 @@ v3_on_unplug() {
 	V3_CABLE_WARN=0
 	if [ -f "$SPRINT_FLAG" ]; then rm -f "$SPRINT_FLAG" 2>/dev/null; fi
 	if [ -f "$COOL_FLAG" ]; then rm -f "$COOL_FLAG" 2>/dev/null; fi
+	rm -f "$COOL_OFF_FLAG" 2>/dev/null
 	cool_mode_restore
 	if [ -f "$FULLONCE_FLAG" ]; then rm -f "$FULLONCE_FLAG" 2>/dev/null; fi
 	# Unplug ends the session: drop the last mode reason so the WebUI does not
@@ -1284,9 +1286,10 @@ v51_quiet_bg_heat() {
 	am kill-all >/dev/null 2>&1 || true
 }
 
-# ---- v5.8.9 Charge Cool Mode ----
-# Optional, default-off, per-session heat-reduction mode. When enabled it
-# applies reversible tweaks once while charging:
+# ---- v5.8.9 Charge Cool Mode (auto-on since v5.8.10) ----
+# Per-session heat-reduction mode. It arms automatically at the start of every
+# charge session; the WebUI toggle can still disable it for the current session
+# (COOL_OFF_FLAG). When enabled it applies reversible tweaks once while charging:
 #   - screen brightness lowered (original brightness + auto mode restored)
 #   - mobile data paused (restored on off/unplug if it was enabled)
 #   - Wi-Fi hotspot paused (restarted from the saved SoftAp config)
@@ -1356,6 +1359,13 @@ cool_mode_restore() {
 	fi
 	rm -f "$COOL_STATE" "$COOL_STATE.tmp" 2>/dev/null
 	log "Charge Cool Mode: restored brightness/data/hotspot settings"
+	return 0
+}
+
+cool_auto_arm() {
+	# v5.8.10: arm automatically unless the user disabled it this session.
+	[ -f "$COOL_OFF_FLAG" ] && return 0
+	[ -f "$COOL_FLAG" ] || : > "$COOL_FLAG" 2>/dev/null
 	return 0
 }
 
@@ -2312,6 +2322,9 @@ session_reset() {
 	#   left behind by an unplug or a daemon restart while unplugged, so the
 	#   next plug-in always starts in Auto instead of silently sprinting.
 	if [ -f "$SPRINT_FLAG" ]; then rm -f "$SPRINT_FLAG" 2>/dev/null; fi
+	# v5.8.10: Charge Cool Mode auto-arms on every new charge session.
+	rm -f "$COOL_OFF_FLAG" 2>/dev/null
+	[ -f "$COOL_FLAG" ] || : > "$COOL_FLAG" 2>/dev/null
 
 	# ---- 原值备份：不碰 MOD_WROTE / ORIG_FILE ----
 	#   原值只该备份一次，重置它反而会把模块写过的值当成原厂值存下来。
@@ -4962,7 +4975,8 @@ do_once() {
 	# I2404 v3: Evaluate Turbo Sprint & Auto-Adaptive environment mode
 	local _v3_sprint=0 _v3_scr=0 _v3_call=0 _tic="" _tsh="" _tusb=""
 	[ -f "$SPRINT_FLAG" ] && _v3_sprint=1
-	# v5.8.9: Charge Cool Mode (one-shot reversible heat reductions)
+	# v5.8.10: Charge Cool Mode auto-arms while charging unless disabled this session.
+	cool_auto_arm
 	if [ -f "$COOL_FLAG" ]; then
 		cool_mode_apply
 	elif [ -f "$COOL_STATE" ]; then
@@ -6842,7 +6856,9 @@ loop() {
 		cool_mode_restore
 	fi
 	if [ "$ONLINE_FAST" != "1" ]; then
-		rm -f "$COOL_FLAG" 2>/dev/null
+		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
+	else
+		cool_auto_arm
 	fi
 
 	# ★ v5.6.6: if the daemon is starting while a charge is already active
@@ -8023,7 +8039,7 @@ case "$1" in
 
 		# ③ sysfs 申请层：交回系统（天玑机唯一可用通道）
 		rwhat=$(restore_to_system)
-		rm -f "$COOL_FLAG" 2>/dev/null
+		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
 		cool_mode_restore
 
 # ④ （v3562：防掉档已移除，无需还原属性/场景）
@@ -8138,7 +8154,7 @@ case "$1" in
 			echo "Handed back to stock. Method: ${rwhat:-unknown}"
 			echo "Current node value: $(cat "$NODE" 2>/dev/null)"
 		fi
-		rm -f "$COOL_FLAG" 2>/dev/null
+		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
 		cool_mode_restore
 		batt_guard_reset
 		;;
@@ -9224,10 +9240,12 @@ case "$1" in
 				;;
 			cool)
 				if [ "$3" = "1" ]; then
+					rm -f "$COOL_OFF_FLAG" 2>/dev/null
 					: > "$COOL_FLAG" 2>/dev/null
 					echo "OK: cool=1"
 				else
 					rm -f "$COOL_FLAG" 2>/dev/null
+					: > "$COOL_OFF_FLAG" 2>/dev/null
 					cool_mode_restore
 					echo "OK: cool=0"
 				fi

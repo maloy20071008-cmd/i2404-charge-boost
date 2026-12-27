@@ -611,7 +611,7 @@ rm -f /data/adb/i2404_charge_boost.beat
 rm -f /data/adb/i2404_charge_boost.mark
 rm -f /data/adb/i2404_charge_boost.v3.conf
 rm -f /data/adb/i2404_charge_boost.sprint
-rm -f /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_state
+rm -f /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_off /data/adb/i2404_charge_boost.cool_state
 rm -f /data/adb/i2404_charge_boost.fullonce
 rm -f /data/adb/i2404_charge_boost.bypass_manual
 rm -f /data/adb/i2404_charge_boost.peakw

@@ -9,7 +9,7 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.9%20Cool%20Mode-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.10%20Auto%20Cool-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
@@ -47,7 +47,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **Native 8000 mA request** through `/sys/class/vfcs_class/fchg_fcc_ma` with request-vs-readback diagnostics.
 - **Sensor-led Auto mode:** Turbo Sprint until 10 % below the charge limit (90 % limit → fast to 80 %); Cool Cruise for the final 10 % or battery ≥ 44.5 °C.
 - **Turbo Sprint:** one-tap full-current mode for a single session; clears on unplug so it never carries over.
-- **Charge Cool Mode (v5.8.9):** optional default-off per-session toggle that dims the screen, pauses mobile data and hotspot, and quiets background apps while charging; restores everything on off/unplug.
+- **Charge Cool Mode (v5.8.10):** automatic per-session mode that dims the screen, pauses mobile data and hotspot, and quiets background apps while charging; can be toggled off for the current session and restores everything on unplug.
 - **Charge limits & stop SOC:** configurable 40–100 % stop threshold with clean handback to stock control.
 - **Per-app bypass & bypass floor:** pause boosting for chosen apps or below a selected SOC.
 - **Adapter-class learning & stable ramp:** learns the charger's capability conservatively and steps up through native current levels (`6305 → 7600 → 8000 mA`) only after stable protocol checks.
@@ -72,7 +72,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.9-coolmode` (versionCode `36290`) |
+| Module version | `3578-I2404-v5.8.10-autocool` (versionCode `36300`) |
 | Module ID | `i2404_charge_boost` |
 
 **Only for iQOO Z10x (I2404).** Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
@@ -81,7 +81,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.9_CoolMode.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.9_CoolMode.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.10_AutoCool.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.10_AutoCool.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -140,7 +140,13 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.9 Cool Mode
+## 🧾 Recent changes — v5.8.10 Auto Cool
+
+- **Charge Cool Mode is now automatic:** it arms on every charge session without a tap; the WebUI button disables it for the current session only.
+- **Safety unchanged:** brightness/data/hotspot restore on unplug, toggle off, stop/restore, and boot recovery; 8000 mA ceiling and thermal guards untouched.
+- **UI/translations:** auto-on note and toast in all four languages (vi/en/ru/zh); branding bumped to v5.8.10 Auto Cool.
+
+### Previous release — v5.8.9 Cool Mode
 
 - **Charge Cool Mode:** optional, default-off WebUI toggle that lowers screen brightness, pauses mobile data and Wi-Fi hotspot, and drops cached background apps once while charging; everything is restored on off/unplug/boot.
 - **Safety unchanged:** no change to 8000 mA ceiling, 44.5 °C/44.0 °C battery guard, 45 °C hard ceiling, Auto fast band, or emergency guards.

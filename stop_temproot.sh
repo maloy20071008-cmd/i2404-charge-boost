@@ -38,7 +38,7 @@ if [ -x "$BOOST" ]; then
 	sh "$BOOST" stop >/dev/null 2>&1
 	sh "$BOOST" cool_restore >/dev/null 2>&1
 fi
-rm -f /data/adb/i2404_charge_boost.cool 2>/dev/null
+rm -f /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_off 2>/dev/null
 
 # Belt-and-braces: make sure the MTK control node is back at 0.
 NODE=/sys/class/vfcs_class/fchg_fcc_ma

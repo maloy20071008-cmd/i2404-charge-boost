@@ -70,6 +70,14 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.10 Auto Cool
+
+- Charge Cool Mode now arms **automatically at the start of every charge session** (no WebUI tap required).
+- The WebUI button still turns it off for the current session; that opt-out is session-only and resets on unplug or boot.
+- On unplug, session reset, `cool_restore`, stop/restore, and boot, the original brightness, mobile-data state, and hotspot are restored.
+- Charging behavior and all thermal/current limits are unchanged; version branding bumped to v5.8.10 Auto Cool.
+
+
 ## v5.8.9 Cool Mode
 
 - Adds **Charge Cool Mode**: optional, default-off, per-session heat-reduction toggle in the WebUI. While charging it lowers screen brightness (saves/restores brightness and auto-brightness mode), pauses mobile data, pauses the Wi-Fi hotspot (restarts it from the saved SoftAp config), and drops cached background apps once (`am kill-all`).
