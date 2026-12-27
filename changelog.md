@@ -70,6 +70,13 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.8 Limit Band
+
+- Auto fast-charge band now follows the active charge limit: Turbo Sprint (8000mA) runs until 10% below the limit (limit 90% -> fast to 80%, limit 100% -> fast to 90%; 85% -> 75%, 95% -> 85%, 80% -> 70%).
+- Cool Cruise (6305mA) now applies in the final 10% before the charge limit, capped through AUTOBAL_CAP_MA and the voter/current ceilings. Previously Auto-Balanced kept 8000mA, so the cool-cruise state did not actually reduce the request.
+- Battery-first guard unchanged: 8000mA below 44.5C, 6305mA at 44.5C, release at 44.0C after 40s, 45.0C hard ceiling, 8000mA DT ceiling, emergency board/IC/USB-C guards.
+- WebUI Auto description, mode reasons, and thermNote updated in all four languages; version branding bumped to v5.8.8 Limit Band.
+
 ## v5.8.7 44C Release
 
 - Battery guard release floor raised from **40.0C to 44.0C** (same 40s stable hold and 0.2C sensor-noise tolerance). Once the pack has stepped to 6305mA at 44.5C and cools back to 44.0C, the request returns to 8000mA instead of staying latched at ~30W all the way down to 40.0C (which is effectively unreachable while charging, since the pack cools only ~0.1C/min).

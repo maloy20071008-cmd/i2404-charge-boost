@@ -9,7 +9,7 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.7%2044C%20Release-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.8%20Limit%20Band-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
@@ -30,10 +30,10 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | **Charger-IC guard (emergency only)** | Soft **58.0 °C**, hard **60.0 °C** | **6305 mA** / **4392 mA** | Release at **61.5 °C** |
 | **USB-C guard** | **50.0 °C** | **6305 mA** | Guard clears at **48.0 °C**; hard handback at **54.0 °C** |
 | **Hard backstop** | **45.0 °C** pack DT band | Firmware limit | Hardware protection remains in force |
-| **Turbo Sprint** | Manual / Auto below 90 % | **8000 mA** | Releases at SOC > 95 %, pack ≥ 45 °C, or board ≥ 55 °C |
+| **Turbo Sprint** | Manual / Auto below limit-10 % | **8000 mA** | Releases at SOC > 95 %, pack ≥ 45 °C, or board ≥ 55 °C |
 
-- **Auto is battery-first (v5.8.5):** Auto chooses Turbo Sprint while cool and selects Cool Cruise only at **SOC ≥ 90 %** or **battery ≥ 44.5 °C**. Shell, charger-IC, and board temperatures are emergency backstops only — they no longer derate Auto early while the pack is cool.
-- **Cool Cruise release:** battery-only — exits when the pack is **≤ 44.0 °C**; SOC ≥ 90 % still holds it, and an unreadable pack sensor holds the current mode.
+- **Auto is battery-first (v5.8.5) with limit-following fast band (v5.8.8):** Auto runs full **Turbo Sprint (8000 mA)** until **10 % below the active charge limit** (limit 90 % → fast to 80 %, limit 100 % → fast to 90 %), then **Cool Cruise (6305 mA)** for the final 10 %. Cool Cruise is also selected at **battery ≥ 44.5 °C**. Shell, charger-IC, and board temperatures are emergency backstops only.
+- **Cool Cruise release:** battery-only — exits when the pack is **≤ 44.0 °C**; the final-10 % SOC band still holds it, and an unreadable pack sensor holds the current mode.
 - **No sawtooth:** a single 8000 → 6305 mA step with a 40 s release hold replaces the old multi-tier ladder that flapped between ~17 W and ~26 W.
 - **Spike rejection:** median-filtered pack temperature and single-sample spike rejection prevent a noisy sensor read from collapsing the request.
 
@@ -45,7 +45,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 ## ✨ Features
 
 - **Native 8000 mA request** through `/sys/class/vfcs_class/fchg_fcc_ma` with request-vs-readback diagnostics.
-- **Sensor-led Auto mode:** Turbo Sprint below 90 % when cool; Cool Cruise at ≥ 90 % SOC or battery ≥ 44.5 °C.
+- **Sensor-led Auto mode:** Turbo Sprint until 10 % below the charge limit (90 % limit → fast to 80 %); Cool Cruise for the final 10 % or battery ≥ 44.5 °C.
 - **Turbo Sprint:** one-tap full-current mode for a single session; clears on unplug so it never carries over.
 - **Charge limits & stop SOC:** configurable 40–100 % stop threshold with clean handback to stock control.
 - **Per-app bypass & bypass floor:** pause boosting for chosen apps or below a selected SOC.
@@ -71,7 +71,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.7-44crelease` (versionCode `36270`) |
+| Module version | `3578-I2404-v5.8.8-limitband` (versionCode `36280`) |
 | Module ID | `i2404_charge_boost` |
 
 **Only for iQOO Z10x (I2404).** Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
@@ -80,7 +80,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.7_44CRelease.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.7_44CRelease.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.8_LimitBand.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.8_LimitBand.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -139,13 +139,16 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.7 44C Release
+## 🧾 Recent changes — v5.8.8 Limit Band
 
-- **Battery guard release raised from 40.0 °C to 44.0 °C** (same 40 s hold / 0.2 °C noise tolerance). After stepping to 6305 mA at 44.5 °C, full 8000 mA returns once the pack cools to 44.0 °C instead of staying latched down to 40.0 °C (which is effectively unreachable while charging — the pack cools only ~0.1 °C/min).
-- **44.5 °C step retained:** the firmware DT band at 45.0 °C drops to ~3187 mA (~13 W), so stepping 0.5 °C early keeps control at 6305 mA and keeps the pack from touching 45.0 °C. The guard now only holds 6305 mA in the 44.0–44.5 °C band.
-- **Auto Cool Cruise release** follows the same battery-only 44.0 °C floor.
-- **WebUI:** thermNote text updated in all four languages; version branding bumped to v5.8.7 Fast Release.
-- **Unchanged:** 8000 mA DT ceiling, 45.0 °C hard ceiling, emergency-only board/IC/USB-C guards, Turbo Sprint, TempRoot helpers, Liquid Glass 4-language WebUI, and false-unplug / freeze-proof supervision.
+- **Auto fast-charge band follows the active charge limit:** 8000 mA Turbo Sprint runs until 10 % below the limit — limit 90 % → fast to 80 %, limit 100 % → fast to 90 % (85 % → 75 %, 95 % → 85 %, 80 % → 70 %).
+- **Cool Cruise runs in the final 10 %:** at the band end Auto switches to the 6305 mA (~30 W) Cool Cruise ceiling instead of waiting for hardcoded 90 % SOC.
+- **Battery-first safety unchanged:** 44.5 °C → 6305 mA, release at 44.0 °C after 40 s, 45 °C hard ceiling, 8000 mA DT ceiling, and emergency board/IC/USB-C guards.
+- **UI/translations:** Auto description, mode reasons, and thermNote updated in all four languages (vi/en/ru/zh); branding bumped to v5.8.8 Limit Band.
+
+### Previous release — v5.8.7 44C Release
+
+- Battery guard release floor raised from 40.0 °C to 44.0 °C (40 s hold / 0.2 °C noise tolerance); Auto Cool Cruise release follows the same floor.
 
 ### Previous release — v5.8.6 Liquid Glass (WebUI)
 

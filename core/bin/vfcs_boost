@@ -1035,14 +1035,12 @@ read_temp_batt() {
 
 # ---- I2404 v2 Smart Guards (Balanced / Charger IC / Shell / Bypass) ----
 # ★ v5.6.3: BAL_CAP_MA is the ceiling for the user-selected "Balanced" profile
-#   (ACTIVE=2). Auto-Balanced is NOT a user choice — it is entered by thermal
-#   hysteresis and used to silently cap a healthy pack at 6305mA, which the
-#   V3 voter then reduced to 3972-5107mA (~17-21W). Auto-Balanced now keeps
-#   the full AUTOBAL_CAP_MA and lets the battery guard / board guard decide
-#   when to step down. Measured 2026-12-11: pack 39.5C at a steady 8000mA,
-#   i.e. the pack had plenty of margin while the phone crawled at 20W.
+#   (ACTIVE=2). Auto-Balanced is now entered only in the last 10% below the
+#   active charge limit or when the pack reaches the 44.5C battery guard, so
+#   it genuinely runs Cool Cruise (6305mA) there. Below that fast band the
+#   pack stays in Auto Turbo Sprint at the full 8000mA request.
 BAL_CAP_MA=6305
-AUTOBAL_CAP_MA=8000
+AUTOBAL_CAP_MA=6305
 BAL_TB_START=430
 BAL_TB_STOP=500
 BAL_TC_WARN=450
@@ -1181,6 +1179,21 @@ v3_apply_chg_limit() {
 		read -r _cur < /sys/class/cms_class/keep_chg_soc 2>/dev/null
 		[ "$_cur" != "$_lim" ] && echo "$_lim" > /sys/class/cms_class/keep_chg_soc 2>/dev/null
 	fi
+}
+
+# ★ v5.8.8: Auto fast-charge band follows the active charge limit.
+#   Full 8000mA Turbo Sprint runs until 10% below the charge limit
+#   (limit 90% -> fast to 80%, limit 100% -> fast to 90%). The final 10%
+#   before the limit uses Cool Cruise (6305mA) so the top of the charge is
+#   calmer while still charging fast up to the limit.
+AUTO_FAST_MARGIN=10
+auto_fast_end_soc() {
+	local _lim="$V3_CHG_LIMIT"
+	[ -f "$FULLONCE_FLAG" ] && _lim=100
+	case "$_lim" in 80|85|90|95|100) ;; *) _lim=100 ;; esac
+	local _end=$((_lim - AUTO_FAST_MARGIN))
+	[ "$_end" -lt "$SOC_MIN" ] && _end="$SOC_MIN"
+	echo "$_end"
 }
 
 INTELL_ORIG="/data/adb/i2404_charge_boost.intell_orig"
@@ -3968,9 +3981,9 @@ vot_calc() {
 			VOTE_T1=430; VOTE_T2=447; VOTE_T3=465; VOTE_T4=482; VOTE_T5=500
 			;;
 		auto_bal)
-			# v5.8.5: battery-first Auto. Keep the native ceiling and the normal
-			# saved voter tiers; no board-based early derate (54-58C) here. The
-			# 44.5C battery guard and emergency board/IC guards do the limiting.
+			# v5.8.8: Auto Cool Cruise runs in the final 10% before the charge
+			# limit or at the 44.5C battery guard. Keep the saved voter tiers;
+			# the 6305mA Cool Cruise ceiling and emergency guards do the limiting.
 			[ "$_base" -gt "$AUTOBAL_CAP_MA" ] && _base=$AUTOBAL_CAP_MA
 			;;
 		sprint|auto_sprint)
@@ -4897,8 +4910,11 @@ do_once() {
 	# trend no longer select Cool Cruise or tighten voter tiers while the pack
 	# is cool; board/IC guards remain independent emergency backstops.
 
-	# I2404 v5.0 Full-Auto: Turbo Sprint (8000mA) below 90% if cool; Cool-Cruise at >=90% SOC or battery >=44.5C
-	local _auto_sprint=0
+	# I2404 v5.8.8 Full-Auto: Turbo Sprint (8000mA) until 10% below the charge
+	# limit (limit 90% -> fast to 80%, limit 100% -> fast to 90%); Cool Cruise
+	# (6305mA) in the final 10% or when the pack reaches the 44.5C guard.
+	local _auto_sprint=0 _fast_end_soc=""
+	_fast_end_soc=$(auto_fast_end_soc)
 	if [ "$_v3_sprint" = "1" ]; then
 		V3_EFF_MODE="sprint"
 		HYST_AUTO_BAL=0
@@ -4909,19 +4925,17 @@ do_once() {
 	elif [ "$ACTIVE" = "2" ]; then
 		V3_EFF_MODE="balanced"
 	elif [ "$V3_AUTO_ADAPT" = "1" ] && [ "$ACTIVE" = "1" ]; then
-		# v5.8.5 Battery-first Auto: only SOC>=90 or the pack reaching the
-		# 44.5C battery-guard threshold selects Cool Cruise. Shell, charger-IC
-		# and board temperatures are independent emergency backstops and no
-		# longer flip Auto into Cool Cruise early. Display-on alone never
-		# lowers current; screen-off background quieting remains active.
+		# v5.8.8 Battery-first Auto: the active charge limit drives the fast
+		# band (10% below the limit). Shell, charger-IC and board temperatures
+		# remain independent emergency backstops and never flip Auto early.
 		local _cool_cruise=0
-		[ "$soc" -ge 90 ] && _cool_cruise=1
+		[ "$soc" -ge "$_fast_end_soc" ] && _cool_cruise=1
 		[ -n "$tc" ] && [ "$tc" -ge "$BATT_GUARD_T1" ] && _cool_cruise=1
 		if [ "$_cool_cruise" = "1" ]; then
 			HYST_AUTO_BAL=1
 		elif [ "$HYST_AUTO_BAL" = "1" ]; then
 			local _sprint_ok=1
-			[ "$soc" -ge 90 ] && _sprint_ok=0
+			[ "$soc" -ge "$_fast_end_soc" ] && _sprint_ok=0
 			# Battery-only release: leave Cool Cruise once the pack is at or
 			# below the battery-guard release floor (44.0C). Unreadable pack
 			# temperature holds the current mode; board/shell/IC can no longer
@@ -4951,7 +4965,7 @@ do_once() {
 		balanced) _mode_reason="balanced_profile" ;;
 		auto_bal)
 			_mode_reason="thermal_hysteresis"
-			[ "$soc" -ge 90 ] && _mode_reason="soc_90_plus"
+			[ "$soc" -ge "$_fast_end_soc" ] && _mode_reason="soc_90_plus"
 			[ -n "$tc" ] && [ "$tc" -ge "$BATT_GUARD_T1" ] && _mode_reason="battery_warm"
 			;;
 		auto_sprint) _mode_reason="cool_below_90" ;;
@@ -5111,7 +5125,8 @@ do_once() {
 			[ "$cur_set" -gt "$BAL_CAP_MA" ] && cur_set=$BAL_CAP_MA
 			;;
 		auto_bal)
-			# ★ v5.6.3: thermal-hysteresis mode, not a low-power profile.
+			# ★ v5.8.8: Cool Cruise for the final 10% before the charge limit
+			# or while the battery guard is active.
 			[ "$cur_set" -gt "$AUTOBAL_CAP_MA" ] && cur_set=$AUTOBAL_CAP_MA
 			;;
 	esac
@@ -7430,11 +7445,12 @@ emit_json() {
 	elif [ "$ACTIVE" = "3" ]; then _v3_em="stock"
 	elif [ "$ACTIVE" = "2" ]; then _v3_em="balanced"
 	elif [ "$V3_AUTO_ADAPT" = "1" ]; then
-		# v5.8.5: match do_once() battery-first Auto. Cool Cruise is shown only
-		# for SOC>=90, battery at/above the 44.5C guard threshold, or while the
-		# battery guard is actively holding its tier during cooldown (hysteresis).
-		# Shell/board/charger-IC no longer spoof the Auto mode badge.
-		if [ "${_j_soc:-0}" -ge 90 ] || [ "${_j_tc:-0}" -ge "$BATT_GUARD_T1" ] || [ "${_j_bgl:-0}" -gt 0 ]; then _v3_em="auto_bal"
+		# v5.8.8: match do_once() Auto band. Cool Cruise is shown in the final
+		# 10% before the active charge limit, at/above the 44.5C guard threshold,
+		# or while the battery guard is holding its tier during cooldown.
+		local _fast_end_soc=""
+		_fast_end_soc=$(auto_fast_end_soc)
+		if [ "${_j_soc:-0}" -ge "$_fast_end_soc" ] || [ "${_j_tc:-0}" -ge "$BATT_GUARD_T1" ] || [ "${_j_bgl:-0}" -gt 0 ]; then _v3_em="auto_bal"
 		else _v3_em="auto_sprint"
 		fi
 	else _v3_em="aggressive"

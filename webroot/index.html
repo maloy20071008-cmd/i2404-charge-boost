@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>iQOO Z10x Charge Boost v5.8.7</title>
+<title>iQOO Z10x Charge Boost v5.8.8</title>
 <style>
 /* ============================================================
    iQOO Z10 Turbo+ 充电加速 · 控制台样式（I2404 原生适配）
@@ -1995,7 +1995,7 @@ body::before{background:radial-gradient(70% 32% at 0% 0%,color-mix(in srgb,var(-
 
 
 /* ============================================================
-   v5.8.7 Fast Release (iOS 18) theme layer
+   v5.8.8 Limit Band (iOS 18) theme layer
    Ported from the V2352A multilingual WebUI, adapted to I2404.
    This layer is intentionally last so it overrides the earlier
    Material 3 / Expressive token blocks.
@@ -3384,7 +3384,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
        机型适配卡 —— iQOO Z10 Turbo+ (I2404 / MT6878) 原生适配
        ============================================================ -->
   <div class="hero-banner">
-    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.7" data-i18n-alt="bannerAlt">
+    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.8" data-i18n-alt="bannerAlt">
   </div>
 
   <div class="mi-card devinfo">
@@ -3411,7 +3411,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 
   <div class="v3-card" id="v3Card">
     <div class="v3-hdr">
-      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.7 Fast Release</span>
+      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.8 Limit Band</span>
       <span class="v3-badge" id="v3ModeBadge">Auto-Adaptive</span>
     </div>
     <div class="v3-warn" id="v3CableWarn" data-i18n="v3CableWarn">Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.</div>
@@ -3485,7 +3485,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
       <div class="v3-row">
         <div class="v3-row-l">
           <div class="v3-row-t" data-i18n="autoAdaptTitle">Auto-Adaptive Environment</div>
-          <div class="v3-row-s" data-i18n="autoAdaptSub">Auto Turbo Sprint below 90% when cool · Cool Cruise at ≥90% SOC or battery ≥44.5°C (battery-first; shell/IC/board remain emergency backstops)</div>
+          <div class="v3-row-s" data-i18n="autoAdaptSub">Auto Turbo Sprint until 10% below the charge limit (limit 90% → fast to 80%, limit 100% → fast to 90%) · Cool Cruise (6305mA) for the last 10% or battery ≥44.5°C (battery-first; shell/IC/board remain emergency backstops)</div>
         </div>
         <button type="button" class="v3-btn on" id="v3BtnAuto" data-i18n="on">ON</button>
       </div>
@@ -3851,10 +3851,10 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
       and its 6305↔4392mA sawtooth are retired.
       The daemon and watchdog now self-migrate out of Android's freezable app cgroups
       (/unfrozen -> /system -> /), so a backgrounded manager can no longer freeze charging control.
-      Auto-Balanced keeps the full request; the board guard is now an emergency
+      Auto Cool Cruise (6305mA) runs in the final 10% before the active charge limit (limit 90% → fast to 80%, limit 100% → fast to 90%) or at battery ≥ 44.5°C. The board guard is now an emergency
       backstop at 58.0°C instead of a normal 54-56°C throttle, so a warm-but-healthy
       pack no longer charges at 20W before the battery reaches 44.5°C.
-      Auto Cool Cruise is selected only by SOC ≥ 90% or battery ≥ 44.5°C;
+      Auto Cool Cruise is selected only by the final 10% before the charge limit or battery ≥ 44.5°C;
       shell, charger-IC, board and rapid-rise trend no longer trigger it early.
       Battery temperature stays below <b>45.0°C</b>; board, charger IC and USB-C guards remain active.
     </div>
@@ -3893,7 +3893,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
   <!-- Footer -->
   <div class="credit">
     <div class="credit-l1">iQOO Z10x Global (I2404)</div>
-    <div class="credit-l2" data-i18n="footerEdition">I2404 Native Edition v5.8.7 Fast Release · OriginOS 6</div>
+    <div class="credit-l2" data-i18n="footerEdition">I2404 Native Edition v5.8.8 Limit Band · OriginOS 6</div>
     <div class="credit-l3" data-i18n-html="footerEngine">Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version</div>
   </div>
 
@@ -3944,7 +3944,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 "use strict";
 var I18N_DICT = {
 "en": {
-"pageTitle": "iQOO Z10x Charge Boost v5.8.7",
+"pageTitle": "iQOO Z10x Charge Boost v5.8.8",
 "subTitle": "Charge Boost Service",
 "loading": "Loading",
 "loadingEllipsis": "Loading...",
@@ -3966,7 +3966,7 @@ var I18N_DICT = {
 "set": "Set",
 "to": "to",
 "tip": "Tip",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.7",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
 "disabled": "Disabled",
 "unknown": "unknown",
 "unknownReason": "Unknown reason",
@@ -3984,7 +3984,7 @@ var I18N_DICT = {
 "devPeak": "Theoretical Peak",
 "devCap": "Current Limit",
 "devChan": "Inject Channel",
-"engineTitle": "Z10x Smart Engine · v5.8.7 Fast Release",
+"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
 "autoAdaptive": "Auto-Adaptive",
 "v3CableWarn": "Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.",
 "v3ChgIc": "Charger IC",
@@ -4025,7 +4025,7 @@ var I18N_DICT = {
 "diagVoteLogHint": "Vote log is historical kernel output, not a guaranteed live voter snapshot.",
 "smartControls": "Smart Controls & Limits",
 "autoAdaptTitle": "Auto-Adaptive Environment",
-"autoAdaptSub": "Auto Turbo Sprint below 90% when cool · Cool Cruise at ≥90% SOC or battery ≥44.5°C (battery-first; shell/IC/board remain emergency backstops)",
+"autoAdaptSub": "Auto Turbo Sprint until 10% below the charge limit (limit 90% → fast to 80%, limit 100% → fast to 90%) · Cool Cruise (6305mA) for the last 10% or battery ≥44.5°C (battery-first; shell/IC/board remain emergency backstops)",
 "nativeLimit": "Native Charge Limit",
 "nativeLimitSub": "Hardware cap via keep_chg_soc",
 "bypassMinTitle": "Bypass Min-SOC Floor",
@@ -4148,7 +4148,7 @@ var I18N_DICT = {
 "navHome": "Home",
 "navCharging": "Charging",
 "navAdvanced": "Advanced",
-"footerEdition": "I2404 Native Edition v5.8.7 Fast Release · OriginOS 6",
+"footerEdition": "I2404 Native Edition v5.8.8 Limit Band · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version",
 "staticCap": "Static Cap",
 "safeNote": "Enter <b>0</b> = no extra cap (recommended; governed by Limit × Thermal Derate).",
@@ -4158,7 +4158,7 @@ var I18N_DICT = {
 "throttleStart": "Throttle Start",
 "releaseControl": "Release Control",
 "boardUnit": "Board 0.1°C",
-"thermNote": "Unit 0.1°C: 580 = 58.0°C. Defaults: 58.0°C emergency board throttle, 62.0°C cutoff. The normal limiter is the 44.5°C battery guard below.<br><b>Battery Guard (always on):</b> 44.5°C cool cruise (6305mA, ~30W), 44.0°C release back to 8000mA after a 40s stable hold. A single wild sensor sample is ignored, so one bad reading cannot stall charging. Full 8000mA is held below 44.5°C, then the request steps once to 6305mA and stays there while the pack cools. The old 43.0-44.0°C five-tier ladder and its 6305↔4392mA sawtooth are retired. The daemon and watchdog now self-migrate out of Android's freezable app cgroups (/unfrozen -> /system -> /), so a backgrounded manager can no longer freeze charging control. Auto-Balanced keeps the full request; the board guard is now an emergency backstop at 58.0°C instead of a normal 54-56°C throttle, so a warm-but-healthy pack no longer charges at 20W before the battery reaches 44.5°C. Auto Cool Cruise is selected only by SOC ≥ 90% or battery ≥ 44.5°C; shell, charger-IC, board and rapid-rise trend no longer trigger it early. Battery temperature stays below <b>45.0°C</b>; board, charger IC and USB-C guards remain active.",
+"thermNote": "Unit 0.1°C: 580 = 58.0°C. Defaults: 58.0°C emergency board throttle, 62.0°C cutoff. The normal limiter is the 44.5°C battery guard below.<br><b>Battery Guard (always on):</b> 44.5°C cool cruise (6305mA, ~30W), 44.0°C release back to 8000mA after a 40s stable hold. A single wild sensor sample is ignored, so one bad reading cannot stall charging. Full 8000mA is held below 44.5°C, then the request steps once to 6305mA and stays there while the pack cools. The old 43.0-44.0°C five-tier ladder and its 6305↔4392mA sawtooth are retired. The daemon and watchdog now self-migrate out of Android's freezable app cgroups (/unfrozen -> /system -> /), so a backgrounded manager can no longer freeze charging control. Auto Cool Cruise (6305mA) runs in the final 10% before the active charge limit (limit 90% → fast to 80%, limit 100% → fast to 90%) or at battery ≥ 44.5°C. The board guard is now an emergency backstop at 58.0°C instead of a normal 54-56°C throttle, so a warm-but-healthy pack no longer charges at 20W before the battery reaches 44.5°C. Auto Cool Cruise is selected only by the final 10% before the charge limit or battery ≥ 44.5°C; shell, charger-IC, board and rapid-rise trend no longer trigger it early. Battery temperature stays below <b>45.0°C</b>; board, charger IC and USB-C guards remain active.",
 "stopBoostSoc": "Stop Boost SOC",
 "socStopDesc": "Hands control back to stock once battery level reaches this threshold.<br>Drag to <b>100%</b> to manage through full charge.",
 "currentThermalTiers": "Current Thermal Tiers",
@@ -4371,14 +4371,14 @@ var I18N_DICT = {
 "rCall": "Call cool mode",
 "rNight": "Night schedule",
 "rBalanced": "Balanced profile",
-"rSoc90": "SOC is at or above 90%",
+"rSoc90": "Cool Cruise: final 10% before the charge limit",
 "rBattWarm": "Battery temperature reached the Auto threshold",
 "rBoardWarm": "Board temperature reached the Auto threshold",
 "rShellWarm": "Shell temperature reached the Auto threshold",
 "rIcWarm": "Charger IC temperature reached the Auto threshold",
 "rHysteresis": "Cool Cruise held by thermal hysteresis",
 "rRapidRise": "Temperature has risen quickly during this charge; Cool Cruise selected",
-"rCool": "Below 90% and sensors are cool",
+"rCool": "Fast-charge band: more than 10% below the charge limit",
 "rAggressive": "Aggressive profile selected",
 "rUnknown": "Waiting for the daemon decision",
 "autoDecisionPrefix": "Auto decision: ",
@@ -4428,7 +4428,7 @@ var I18N_DICT = {
 "votWhyNoPort": "No DCHG_FCC current port on device"
 },
 "vi": {
-"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.7",
+"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.8",
 "subTitle": "Dịch vụ tăng tốc sạc",
 "loading": "Đang tải",
 "loadingEllipsis": "Đang tải...",
@@ -4450,7 +4450,7 @@ var I18N_DICT = {
 "set": "Đặt",
 "to": "đến",
 "tip": "Gợi ý",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.7",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
 "disabled": "Chưa bật",
 "unknown": "không rõ",
 "unknownReason": "Không rõ lý do",
@@ -4468,7 +4468,7 @@ var I18N_DICT = {
 "devPeak": "Đỉnh lý thuyết",
 "devCap": "Giới hạn dòng",
 "devChan": "Kênh tiêm",
-"engineTitle": "Z10x Smart Engine · v5.8.7 Fast Release",
+"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
 "autoAdaptive": "Tự thích ứng",
 "v3CableWarn": "Cảnh báo cáp / cổng USB-C: nhiệt độ cổng cao hoặc điện áp VBUS sụt giảm.",
 "v3ChgIc": "IC sạc",
@@ -4509,7 +4509,7 @@ var I18N_DICT = {
 "diagVoteLogHint": "Log vote là đầu ra lịch sử của kernel, không phải ảnh chụp voter trực tiếp được bảo đảm.",
 "smartControls": "Điều khiển thông minh & giới hạn",
 "autoAdaptTitle": "Môi trường tự thích ứng",
-"autoAdaptSub": "Tự động Turbo Sprint dưới 90% khi mát · Cool Cruise khi SOC ≥90% hoặc pin ≥44.5°C (ưu tiên pin; vỏ/IC/bo mạch vẫn là chốt khẩn cấp)",
+"autoAdaptSub": "Tự động Turbo Sprint đến mức thấp hơn giới hạn sạc 10% (giới hạn 90% → nhanh đến 80%, giới hạn 100% → nhanh đến 90%) · Cool Cruise (6305mA) cho 10% cuối hoặc pin ≥44.5°C (ưu tiên pin; vỏ/IC/bo mạch vẫn là chốt khẩn cấp)",
 "nativeLimit": "Giới hạn sạc gốc",
 "nativeLimitSub": "Giới hạn phần cứng qua keep_chg_soc",
 "bypassMinTitle": "Ngưỡng SOC tối thiểu Bypass",
@@ -4632,7 +4632,7 @@ var I18N_DICT = {
 "navHome": "Trang chủ",
 "navCharging": "Sạc",
 "navAdvanced": "Nâng cao",
-"footerEdition": "Bản gốc I2404 v5.8.7 Fast Release · OriginOS 6",
+"footerEdition": "Bản gốc I2404 v5.8.8 Limit Band · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC trực tiếp<br>Xem phiên bản trong thông tin mô-đun",
 "staticCap": "Trần tĩnh",
 "safeNote": "Nhập <b>0</b> = không giới hạn thêm (khuyến nghị; theo Giới hạn × Giảm nhiệt).",
@@ -4642,7 +4642,7 @@ var I18N_DICT = {
 "throttleStart": "Bắt đầu giảm dòng",
 "releaseControl": "Ngừng kiểm soát",
 "boardUnit": "Bo mạch 0.1°C",
-"thermNote": "Đơn vị 0.1°C: 580 = 58.0°C. Mặc định: giảm dòng khẩn cấp bo mạch 58.0°C, ngắt 62.0°C. Giới hạn bình thường là bảo vệ pin 44.5°C bên dưới.<br><b>Bảo vệ pin (luôn bật):</b> 44.5°C chuyển Cool Cruise (6305mA, ~30W), 44.0°C trở lại 8000mA sau 40 giây ổn định. Một mẫu cảm biến bất thường đơn lẻ bị bỏ qua nên không thể làm dừng sạc. Giữ đủ 8000mA dưới 44.5°C, sau đó hạ một bậc xuống 6305mA và giữ nguyên trong khi pin nguội dần. Thang 5 bậc 43.0-44.0°C cũ và hiện tượng răng cưa 6305↔4392mA đã bị loại bỏ. Daemon và watchdog tự di chuyển khỏi nhóm ứng dụng có thể bị đóng băng của Android (/unfrozen -> /system -> /), nên trình quản lý chạy nền không còn làm treo điều khiển sạc. Auto-Balanced giữ yêu cầu tối đa; chốt bo mạch giờ chỉ là dự phòng khẩn cấp tại 58.0°C thay vì giảm dòng thường xuyên 54-56°C, nên pin ấm nhưng khỏe không còn sạc 20W trước khi đạt 44.5°C. Auto Cool Cruise chỉ được chọn khi SOC ≥ 90% hoặc pin ≥ 44.5°C; vỏ, IC sạc, bo mạch và xu hướng tăng nhanh không còn kích hoạt sớm. Nhiệt độ pin luôn dưới <b>45.0°C</b>; bảo vệ bo mạch, IC sạc và USB-C vẫn hoạt động.",
+"thermNote": "Đơn vị 0.1°C: 580 = 58.0°C. Mặc định: giảm dòng khẩn cấp bo mạch 58.0°C, ngắt 62.0°C. Giới hạn bình thường là bảo vệ pin 44.5°C bên dưới.<br><b>Bảo vệ pin (luôn bật):</b> 44.5°C chuyển Cool Cruise (6305mA, ~30W), 44.0°C trở lại 8000mA sau 40 giây ổn định. Một mẫu cảm biến bất thường đơn lẻ bị bỏ qua nên không thể làm dừng sạc. Giữ đủ 8000mA dưới 44.5°C, sau đó hạ một bậc xuống 6305mA và giữ nguyên trong khi pin nguội dần. Thang 5 bậc 43.0-44.0°C cũ và hiện tượng răng cưa 6305↔4392mA đã bị loại bỏ. Daemon và watchdog tự di chuyển khỏi nhóm ứng dụng có thể bị đóng băng của Android (/unfrozen -> /system -> /), nên trình quản lý chạy nền không còn làm treo điều khiển sạc. Auto Cool Cruise (6305mA) chạy trong 10% cuối trước giới hạn sạc đang đặt (giới hạn 90% → nhanh đến 80%, giới hạn 100% → nhanh đến 90%) hoặc khi pin ≥ 44.5°C. Chốt bo mạch giờ chỉ là dự phòng khẩn cấp tại 58.0°C thay vì giảm dòng thường xuyên 54-56°C, nên pin ấm nhưng khỏe không còn sạc 20W trước khi đạt 44.5°C. Auto Cool Cruise chỉ được chọn trong 10% cuối trước giới hạn sạc hoặc khi pin ≥ 44.5°C; vỏ, IC sạc, bo mạch và xu hướng tăng nhanh không còn kích hoạt sớm. Nhiệt độ pin luôn dưới <b>45.0°C</b>; bảo vệ bo mạch, IC sạc và USB-C vẫn hoạt động.",
 "stopBoostSoc": "SOC ngừng tăng tốc",
 "socStopDesc": "Trả quyền điều khiển về hệ thống khi pin đạt ngưỡng này.<br>Kéo tới <b>100%</b> để duy trì đến khi sạc đầy.",
 "currentThermalTiers": "Các bậc nhiệt hiện tại",
@@ -4855,14 +4855,14 @@ var I18N_DICT = {
 "rCall": "Chế độ mát khi gọi",
 "rNight": "Lịch ban đêm",
 "rBalanced": "Hồ sơ cân bằng",
-"rSoc90": "SOC từ 90% trở lên",
+"rSoc90": "Cool Cruise: 10% cuối trước giới hạn sạc",
 "rBattWarm": "Nhiệt độ pin đạt ngưỡng tự động",
 "rBoardWarm": "Nhiệt độ bo mạch đạt ngưỡng tự động",
 "rShellWarm": "Nhiệt độ vỏ đạt ngưỡng tự động",
 "rIcWarm": "Nhiệt độ IC sạc đạt ngưỡng tự động",
 "rHysteresis": "Cool Cruise được giữ bởi trễ nhiệt",
 "rRapidRise": "Nhiệt độ tăng nhanh trong lần sạc này; đã chọn Cool Cruise",
-"rCool": "Dưới 90% và cảm biến mát",
+"rCool": "Vùng sạc nhanh: còn hơn 10% nữa mới tới giới hạn sạc",
 "rAggressive": "Đã chọn hồ sơ mạnh",
 "rUnknown": "Đang chờ quyết định của daemon",
 "autoDecisionPrefix": "Quyết định tự động: ",
@@ -4912,7 +4912,7 @@ var I18N_DICT = {
 "votWhyNoPort": "Không có cổng dòng DCHG_FCC trên thiết bị"
 },
 "ru": {
-"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.7",
+"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.8",
 "subTitle": "Служба ускорения зарядки",
 "loading": "Загрузка",
 "loadingEllipsis": "Загрузка...",
@@ -4934,7 +4934,7 @@ var I18N_DICT = {
 "set": "Задать",
 "to": "до",
 "tip": "Совет",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.7",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
 "disabled": "Отключено",
 "unknown": "неизвестно",
 "unknownReason": "Причина неизвестна",
@@ -4952,7 +4952,7 @@ var I18N_DICT = {
 "devPeak": "Теоретический пик",
 "devCap": "Лимит тока",
 "devChan": "Канал подачи",
-"engineTitle": "Z10x Smart Engine · v5.8.7 Fast Release",
+"engineTitle": "Z10x Smart Engine · v5.8.8 Limit Band",
 "autoAdaptive": "Автоадаптация",
 "v3CableWarn": "Предупреждение кабеля / USB-C: высокая температура порта или просадка напряжения VBUS.",
 "v3ChgIc": "Контроллер заряда",
@@ -4993,7 +4993,7 @@ var I18N_DICT = {
 "diagVoteLogHint": "Лог голосования — исторический вывод ядра, а не гарантированный снимок текущего voter.",
 "smartControls": "Умное управление и лимиты",
 "autoAdaptTitle": "Автоадаптивная среда",
-"autoAdaptSub": "Авто Turbo Sprint ниже 90% при прохладе · Cool Cruise при SOC ≥90% или батарее ≥44.5°C (приоритет батареи; корпус/IC/плата — аварийный резерв)",
+"autoAdaptSub": "Авто Turbo Sprint до уровня на 10% ниже лимита зарядки (лимит 90% → быстро до 80%, лимит 100% → быстро до 90%) · Cool Cruise (6305mA) в последних 10% или при батарее ≥44.5°C (приоритет батареи; корпус/IC/плата — аварийный резерв)",
 "nativeLimit": "Штатный лимит заряда",
 "nativeLimitSub": "Аппаратный предел через keep_chg_soc",
 "bypassMinTitle": "Минимальный SOC для обхода",
@@ -5116,7 +5116,7 @@ var I18N_DICT = {
 "navHome": "Главная",
 "navCharging": "Зарядка",
 "navAdvanced": "Дополнительно",
-"footerEdition": "Нативная версия I2404 v5.8.7 Fast Release · OriginOS 6",
+"footerEdition": "Нативная версия I2404 v5.8.8 Limit Band · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · прямое управление DCHG_FCC<br>Версия — в информации о модуле",
 "staticCap": "Статический лимит",
 "safeNote": "Введите <b>0</b> = без доп. ограничения (рекомендуется; действует Лимит × Термоснижение).",
@@ -5126,7 +5126,7 @@ var I18N_DICT = {
 "throttleStart": "Начало снижения",
 "releaseControl": "Снятие контроля",
 "boardUnit": "Плата 0.1°C",
-"thermNote": "Единица 0.1°C: 580 = 58.0°C. По умолчанию: аварийное снижение платы 58.0°C, отсечка 62.0°C. Основной лимит — защита батареи 44.5°C ниже.<br><b>Защита батареи (всегда включена):</b> при 44.5°C Cool Cruise (6305mA, ~30W), возврат к 8000mA при 44.0°C после 40 с стабильности. Единичный выброс датчика игнорируется и не может остановить зарядку. Полные 8000mA удерживаются ниже 44.5°C, затем запрос один раз снижается до 6305mA и остаётся там, пока батарея остывает. Старая 5-ступенчатая лестница 43.0-44.0°C и пила 6305↔4392mA удалены. Демон и watchdog сами выходят из замораживаемых cgroup приложений Android (/unfrozen -> /system -> /), поэтому фоновый менеджер больше не может заморозить управление зарядкой. Auto-Balanced сохраняет полный запрос; защита платы теперь только аварийный резерв при 58.0°C вместо обычного снижения при 54-56°C, так что тёплая, но здоровая батарея больше не заряжается на 20W до достижения 44.5°C. Auto Cool Cruise выбирается только при SOC ≥ 90% или батарее ≥ 44.5°C; корпус, IC зарядки, плата и быстрый рост температуры больше не включают его заранее. Температура батареи остаётся ниже <b>45.0°C</b>; защиты платы, IC зарядки и USB-C активны.",
+"thermNote": "Единица 0.1°C: 580 = 58.0°C. По умолчанию: аварийное снижение платы 58.0°C, отсечка 62.0°C. Основной лимит — защита батареи 44.5°C ниже.<br><b>Защита батареи (всегда включена):</b> при 44.5°C Cool Cruise (6305mA, ~30W), возврат к 8000mA при 44.0°C после 40 с стабильности. Единичный выброс датчика игнорируется и не может остановить зарядку. Полные 8000mA удерживаются ниже 44.5°C, затем запрос один раз снижается до 6305mA и остаётся там, пока батарея остывает. Старая 5-ступенчатая лестница 43.0-44.0°C и пила 6305↔4392mA удалены. Демон и watchdog сами выходят из замораживаемых cgroup приложений Android (/unfrozen -> /system -> /), поэтому фоновый менеджер больше не может заморозить управление зарядкой. Auto Cool Cruise (6305mA) работает в последних 10% до активного лимита зарядки (лимит 90% → быстро до 80%, лимит 100% → быстро до 90%) или при батарее ≥ 44.5°C. Защита платы теперь только аварийный резерв при 58.0°C вместо обычного снижения при 54-56°C, так что тёплая, но здоровая батарея больше не заряжается на 20W до достижения 44.5°C. Auto Cool Cruise выбирается только в последних 10% до лимита зарядки или при батарее ≥ 44.5°C; корпус, IC зарядки, плата и быстрый рост температуры больше не включают его заранее. Температура батареи остаётся ниже <b>45.0°C</b>; защиты платы, IC зарядки и USB-C активны.",
 "stopBoostSoc": "SOC остановки ускорения",
 "socStopDesc": "Возвращает управление системе при достижении этого уровня.<br>Сдвиньте до <b>100%</b>, чтобы управлять до полного заряда.",
 "currentThermalTiers": "Текущие термоступени",
@@ -5339,14 +5339,14 @@ var I18N_DICT = {
 "rCall": "Режим прохлады при звонке",
 "rNight": "Ночное расписание",
 "rBalanced": "Сбалансированный профиль",
-"rSoc90": "SOC ≥ 90%",
+"rSoc90": "Cool Cruise: последние 10% до лимита зарядки",
 "rBattWarm": "Температура АКБ достигла порога авто",
 "rBoardWarm": "Температура платы достигла порога авто",
 "rShellWarm": "Температура корпуса достигла порога авто",
 "rIcWarm": "Температура IC зарядки достигла порога авто",
 "rHysteresis": "Cool Cruise удерживается тепловым гистерезисом",
 "rRapidRise": "Температура быстро выросла за эту зарядку; выбран Cool Cruise",
-"rCool": "Ниже 90%, датчики прохладные",
+"rCool": "Быстрая зона: до лимита зарядки больше 10%",
 "rAggressive": "Выбран мощный профиль",
 "rUnknown": "Ожидание решения демона",
 "autoDecisionPrefix": "Автовыбор: ",
@@ -5396,7 +5396,7 @@ var I18N_DICT = {
 "votWhyNoPort": "На устройстве нет порта тока DCHG_FCC"
 },
 "zh": {
-"pageTitle": "iQOO Z10x 充电加速 v5.8.7",
+"pageTitle": "iQOO Z10x 充电加速 v5.8.8",
 "subTitle": "充电加速服务",
 "loading": "加载中",
 "loadingEllipsis": "加载中...",
@@ -5418,7 +5418,7 @@ var I18N_DICT = {
 "set": "设定",
 "to": "至",
 "tip": "提示",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.7",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.8",
 "disabled": "未启用",
 "unknown": "未知",
 "unknownReason": "原因未知",
@@ -5436,7 +5436,7 @@ var I18N_DICT = {
 "devPeak": "理论峰值",
 "devCap": "电流上限",
 "devChan": "注入通道",
-"engineTitle": "Z10x 智能引擎 · v5.8.7 Fast Release",
+"engineTitle": "Z10x 智能引擎 · v5.8.8 Limit Band",
 "autoAdaptive": "自适应",
 "v3CableWarn": "线缆 / USB-C 接口警告：检测到接口高温或 VBUS 电压跌落。",
 "v3ChgIc": "充电 IC",
@@ -5477,7 +5477,7 @@ var I18N_DICT = {
 "diagVoteLogHint": "投票日志为内核历史输出，不保证是当前 voter 快照。",
 "smartControls": "智能控制与限制",
 "autoAdaptTitle": "自适应环境",
-"autoAdaptSub": "低于 90% 且温度适宜时自动 Turbo Sprint · SOC ≥90% 或电池 ≥44.5°C 时 Cool Cruise（电池优先；机身/IC/主板仅作紧急兜底）",
+"autoAdaptSub": "自动 Turbo Sprint 持续到低于充电上限 10% 处（上限 90% → 快充至 80%，上限 100% → 快充至 90%）· 最后 10% 或电池 ≥44.5°C 时进入 Cool Cruise（6305mA）（电池优先；机身/IC/主板仅作紧急兜底）",
 "nativeLimit": "原生充电上限",
 "nativeLimitSub": "通过 keep_chg_soc 设置硬件上限",
 "bypassMinTitle": "旁路最低 SOC 门槛",
@@ -5600,7 +5600,7 @@ var I18N_DICT = {
 "navHome": "首页",
 "navCharging": "充电",
 "navAdvanced": "高级",
-"footerEdition": "I2404 原生版 v5.8.7 Fast Release · OriginOS 6",
+"footerEdition": "I2404 原生版 v5.8.8 Limit Band · OriginOS 6",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC 直控<br>版本号见模块信息",
 "staticCap": "静态封顶",
 "safeNote": "填 <b>0</b> = 不额外封顶（推荐；由 上限 × 温度降额 决定）。",
@@ -5610,7 +5610,7 @@ var I18N_DICT = {
 "throttleStart": "开始降档",
 "releaseControl": "解除控制",
 "boardUnit": "主板 0.1°C",
-"thermNote": "单位 0.1°C：580 = 58.0°C。默认：主板 58.0°C 紧急降档、62.0°C 切断。常规限制是下方的 44.5°C 电池保护。<br><b>电池保护（始终开启）：</b>44.5°C 进入 Cool Cruise（6305mA，约 30W），稳定保持 40 秒且 ≤44.0°C 后恢复 8000mA。单个异常传感器采样会被忽略，因此不会因一次坏读数中断充电。低于 44.5°C 保持完整 8000mA，之后请求单次降到 6305mA 并保持到电池降温。旧的 43.0-44.0°C 五档阶梯及 6305↔4392mA 锯齿已停用。守护进程与看门狗会自动迁出 Android 可冻结的应用 cgroup（/unfrozen -> /system -> /），后台管理器不再能冻结充电控制。Auto-Balanced 保持完整请求；主板保护改为 58.0°C 的紧急兜底，而非常规 54-56°C 降档，因此温度偏高但健康的电池不会再在达到 44.5°C 前被压到 20W。Auto Cool Cruise 仅由 SOC ≥ 90% 或电池 ≥ 44.5°C 触发；机身、充电 IC、主板和快速升温趋势不再提前触发。电池温度始终低于 <b>45.0°C</b>；主板、充电 IC 和 USB-C 保护仍然生效。",
+"thermNote": "单位 0.1°C：580 = 58.0°C。默认：主板 58.0°C 紧急降档、62.0°C 切断。常规限制是下方的 44.5°C 电池保护。<br><b>电池保护（始终开启）：</b>44.5°C 进入 Cool Cruise（6305mA，约 30W），稳定保持 40 秒且 ≤44.0°C 后恢复 8000mA。单个异常传感器采样会被忽略，因此不会因一次坏读数中断充电。低于 44.5°C 保持完整 8000mA，之后请求单次降到 6305mA 并保持到电池降温。旧的 43.0-44.0°C 五档阶梯及 6305↔4392mA 锯齿已停用。守护进程与看门狗会自动迁出 Android 可冻结的应用 cgroup（/unfrozen -> /system -> /），后台管理器不再能冻结充电控制。Auto Cool Cruise（6305mA）在距当前充电上限最后 10% 时运行（上限 90% → 快充至 80%，上限 100% → 快充至 90%）或电池 ≥44.5°C 时运行。主板保护改为 58.0°C 的紧急兜底，而非常规 54-56°C 降档，因此温度偏高但健康的电池不会再在达到 44.5°C 前被压到 20W。Auto Cool Cruise 仅由距充电上限最后 10% 或电池 ≥ 44.5°C 触发；机身、充电 IC、主板和快速升温趋势不再提前触发。电池温度始终低于 <b>45.0°C</b>；主板、充电 IC 和 USB-C 保护仍然生效。",
 "stopBoostSoc": "停止加速电量",
 "socStopDesc": "电量达到此阈值后交回系统控制。<br>拖到 <b>100%</b> 可持续管理至充满。",
 "currentThermalTiers": "当前温控档位",
@@ -5823,14 +5823,14 @@ var I18N_DICT = {
 "rCall": "通话降温模式",
 "rNight": "夜间时段",
 "rBalanced": "均衡档位",
-"rSoc90": "SOC 达到或超过 90%",
+"rSoc90": "Cool Cruise：距充电上限最后 10%",
 "rBattWarm": "电池温度达到自动阈值",
 "rBoardWarm": "主板温度达到自动阈值",
 "rShellWarm": "机身温度达到自动阈值",
 "rIcWarm": "充电 IC 温度达到自动阈值",
 "rHysteresis": "Cool Cruise 由热滞回保持",
 "rRapidRise": "本次充电温度快速上升；已选择 Cool Cruise",
-"rCool": "低于 90% 且传感器温度适宜",
+"rCool": "快充区间：距充电上限超过 10%",
 "rAggressive": "已选择激进档位",
 "rUnknown": "等待守护进程决策",
 "autoDecisionPrefix": "自动决策：",
@@ -5882,7 +5882,7 @@ var I18N_DICT = {
 };
 
 // ============================================================
-//  Language / Theme (v5.8.7 Fast Release)
+//  Language / Theme (v5.8.8 Limit Band)
 //  Default language: ?lang= > localStorage > browser language > en
 // ============================================================
 var LANG_KEY = 'vfcs_ios_lang_v1';
