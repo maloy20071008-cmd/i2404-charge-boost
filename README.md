@@ -186,6 +186,12 @@ Older versions (v5.8.4 TempRoot, v5.8.3 Hardened, v5.8.2 Plug Guard, v5.8.1 Batt
 
 ---
 
+## 📄 License
+
+MIT License — see [`LICENSE`](LICENSE). Copyright (c) 2026 maloy20071008-cmd.
+
+---
+
 ## ⚠️ Disclaimer
 
 This is an unofficial community module. It is not affiliated with or endorsed by vivo / iQOO. Rooting and modifying charging behavior carry risk; the authors provide no warranty and accept no liability for device damage, battery degradation, or data loss. Always verify thermal behavior on your own device and stop using the module if temperatures or charging behavior look abnormal.
