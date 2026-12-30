@@ -70,6 +70,15 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.11 CN Compat
+
+- Adds **iQOO Z10x variant detection**: Global `I2404` (`PD2445F_EX`) is native, China `V2445A` (`PD2445M`) is marked **community-tested**, and unknown models are flagged as unverified.
+- Exposes `model` and `variant` in live JSON `dev` and health output (`device_model`, `device_variant`); the WebUI device card now reflects the detected variant and shows a Community badge for V2445A.
+- Documents the CN **V2445A on OriginOS 5** community report (~7000 mA reached on the same MT6878 `vfcs_class/fchg_fcc_ma` path).
+- No charging logic or safety-limit changes: 8000 mA DT ceiling, 44.5 °C/44.0 °C battery guard, 45 °C hard ceiling, Auto band, and emergency guards are identical.
+- Branding bumped to v5.8.11 CN Compat.
+
+
 ## v5.8.10 Auto Cool
 
 - Charge Cool Mode now arms **automatically at the start of every charge session** (no WebUI tap required).

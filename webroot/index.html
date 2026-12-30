@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>iQOO Z10x Charge Boost v5.8.10</title>
+<title>iQOO Z10x Charge Boost v5.8.11</title>
 <style>
 /* ============================================================
    iQOO Z10 Turbo+ 充电加速 · 控制台样式（I2404 原生适配）
@@ -1995,7 +1995,7 @@ body::before{background:radial-gradient(70% 32% at 0% 0%,color-mix(in srgb,var(-
 
 
 /* ============================================================
-   v5.8.10 Auto Cool (iOS 18) theme layer
+   v5.8.11 CN Compat (iOS 18) theme layer
    Ported from the V2352A multilingual WebUI, adapted to I2404.
    This layer is intentionally last so it overrides the earlier
    Material 3 / Expressive token blocks.
@@ -3384,15 +3384,15 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
        机型适配卡 —— iQOO Z10 Turbo+ (I2404 / MT6878) 原生适配
        ============================================================ -->
   <div class="hero-banner">
-    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.10" data-i18n-alt="bannerAlt">
+    <img src="banner.png" alt="iQOO Z10x Charge Boost v5.8.11" data-i18n-alt="bannerAlt">
   </div>
 
   <div class="mi-card devinfo">
     <div class="devinfo-head">
-      <span class="devinfo-badge" data-i18n="devBadge">Native</span>
-      <span class="devinfo-title">iQOO Z10x Global</span>
+      <span class="devinfo-badge" id="dvBadge" data-i18n="devBadge">Native</span>
+      <span class="devinfo-title" id="dvTitle" data-i18n="devGlobalTitle">iQOO Z10x Global</span>
     </div>
-    <div class="devinfo-sub">I2404 (PD2445F_EX) · Dimensity 7300 (MT6878) · OriginOS 6 (Android 16)</div>
+    <div class="devinfo-sub" id="dvSub" data-i18n="devGlobalSub">I2404 (PD2445F_EX) · Dimensity 7300 (MT6878) · OriginOS 6 (Android 16)</div>
     <div class="devinfo-grid">
       <div class="devinfo-cell">
         <div class="devinfo-k" data-i18n="devPeak">Theoretical Peak</div>
@@ -3411,7 +3411,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 
   <div class="v3-card" id="v3Card">
     <div class="v3-hdr">
-      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.10 Auto Cool</span>
+      <span class="v3-title" data-i18n="engineTitle">Z10x Smart Engine · v5.8.11 CN Compat</span>
       <span class="v3-badge" id="v3ModeBadge">Auto-Adaptive</span>
     </div>
     <div class="v3-warn" id="v3CableWarn" data-i18n="v3CableWarn">Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.</div>
@@ -3897,8 +3897,8 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 
   <!-- Footer -->
   <div class="credit">
-    <div class="credit-l1">iQOO Z10x Global (I2404)</div>
-    <div class="credit-l2" data-i18n="footerEdition">I2404 Native Edition v5.8.10 Auto Cool · OriginOS 6</div>
+    <div class="credit-l1">iQOO Z10x (I2404 · V2445A CN)</div>
+    <div class="credit-l2" data-i18n="footerEdition">I2404 / V2445A Edition v5.8.11 CN Compat · OriginOS 6 / 5</div>
     <div class="credit-l3" data-i18n-html="footerEngine">Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version</div>
   </div>
 
@@ -3949,7 +3949,7 @@ html[data-theme="dark"] .lang-seg button.on{background:#3A3A3C}
 "use strict";
 var I18N_DICT = {
 "en": {
-"pageTitle": "iQOO Z10x Charge Boost v5.8.10",
+"pageTitle": "iQOO Z10x Charge Boost v5.8.11",
 "subTitle": "Charge Boost Service",
 "loading": "Loading",
 "loadingEllipsis": "Loading...",
@@ -3971,7 +3971,7 @@ var I18N_DICT = {
 "set": "Set",
 "to": "to",
 "tip": "Tip",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.10",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.11",
 "disabled": "Disabled",
 "unknown": "unknown",
 "unknownReason": "Unknown reason",
@@ -3986,10 +3986,18 @@ var I18N_DICT = {
 "themeDark": "Theme: Dark",
 "themeLight": "Theme: Light",
 "devBadge": "Native",
+"devBadgeCn": "Community",
+"devBadgeUnknown": "Unverified",
+"devGlobalTitle": "iQOO Z10x Global",
+"devGlobalSub": "I2404 (PD2445F_EX) · Dimensity 7300 (MT6878) · OriginOS 6 (Android 16)",
+"devCnTitle": "iQOO Z10x China",
+"devCnSub": "V2445A (PD2445M) · Dimensity 7300 (MT6878) · OriginOS 5 · community-tested",
+"devUnknownTitle": "iQOO Z10x",
+"devUnknownSub": "Detected model: {model} · Compatibility not verified",
 "devPeak": "Theoretical Peak",
 "devCap": "Current Limit",
 "devChan": "Inject Channel",
-"engineTitle": "Z10x Smart Engine · v5.8.10 Auto Cool",
+"engineTitle": "Z10x Smart Engine · v5.8.11 CN Compat",
 "autoAdaptive": "Auto-Adaptive",
 "v3CableWarn": "Cable / USB-C Port Warning: high port temp or VBUS voltage sag detected.",
 "v3ChgIc": "Charger IC",
@@ -4154,7 +4162,7 @@ var I18N_DICT = {
 "navHome": "Home",
 "navCharging": "Charging",
 "navAdvanced": "Advanced",
-"footerEdition": "I2404 Native Edition v5.8.10 Auto Cool · OriginOS 6",
+"footerEdition": "I2404 / V2445A Edition v5.8.11 CN Compat · OriginOS 6 / 5",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC Direct<br>See module info for version",
 "staticCap": "Static Cap",
 "safeNote": "Enter <b>0</b> = no extra cap (recommended; governed by Limit × Thermal Derate).",
@@ -4438,7 +4446,7 @@ var I18N_DICT = {
 "votWhyNoPort": "No DCHG_FCC current port on device"
 },
 "vi": {
-"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.10",
+"pageTitle": "Tăng tốc sạc iQOO Z10x v5.8.11",
 "subTitle": "Dịch vụ tăng tốc sạc",
 "loading": "Đang tải",
 "loadingEllipsis": "Đang tải...",
@@ -4460,7 +4468,7 @@ var I18N_DICT = {
 "set": "Đặt",
 "to": "đến",
 "tip": "Gợi ý",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.10",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.11",
 "disabled": "Chưa bật",
 "unknown": "không rõ",
 "unknownReason": "Không rõ lý do",
@@ -4475,10 +4483,18 @@ var I18N_DICT = {
 "themeDark": "Giao diện: Tối",
 "themeLight": "Giao diện: Sáng",
 "devBadge": "Bản gốc",
+"devBadgeCn": "Cộng đồng",
+"devBadgeUnknown": "Chưa xác minh",
+"devGlobalTitle": "iQOO Z10x Toàn cầu",
+"devGlobalSub": "I2404 (PD2445F_EX) · Dimensity 7300 (MT6878) · OriginOS 6 (Android 16)",
+"devCnTitle": "iQOO Z10x Trung Quốc",
+"devCnSub": "V2445A (PD2445M) · Dimensity 7300 (MT6878) · OriginOS 5 · đã kiểm chứng cộng đồng",
+"devUnknownTitle": "iQOO Z10x",
+"devUnknownSub": "Model phát hiện: {model} · Chưa xác minh tương thích",
 "devPeak": "Đỉnh lý thuyết",
 "devCap": "Giới hạn dòng",
 "devChan": "Kênh tiêm",
-"engineTitle": "Z10x Smart Engine · v5.8.10 Auto Cool",
+"engineTitle": "Z10x Smart Engine · v5.8.11 CN Compat",
 "autoAdaptive": "Tự thích ứng",
 "v3CableWarn": "Cảnh báo cáp / cổng USB-C: nhiệt độ cổng cao hoặc điện áp VBUS sụt giảm.",
 "v3ChgIc": "IC sạc",
@@ -4643,7 +4659,7 @@ var I18N_DICT = {
 "navHome": "Trang chủ",
 "navCharging": "Sạc",
 "navAdvanced": "Nâng cao",
-"footerEdition": "Bản gốc I2404 v5.8.10 Auto Cool · OriginOS 6",
+"footerEdition": "Bản gốc I2404 / V2445A v5.8.11 CN Compat · OriginOS 6 / 5",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC trực tiếp<br>Xem phiên bản trong thông tin mô-đun",
 "staticCap": "Trần tĩnh",
 "safeNote": "Nhập <b>0</b> = không giới hạn thêm (khuyến nghị; theo Giới hạn × Giảm nhiệt).",
@@ -4927,7 +4943,7 @@ var I18N_DICT = {
 "votWhyNoPort": "Không có cổng dòng DCHG_FCC trên thiết bị"
 },
 "ru": {
-"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.10",
+"pageTitle": "Ускорение зарядки iQOO Z10x v5.8.11",
 "subTitle": "Служба ускорения зарядки",
 "loading": "Загрузка",
 "loadingEllipsis": "Загрузка...",
@@ -4949,7 +4965,7 @@ var I18N_DICT = {
 "set": "Задать",
 "to": "до",
 "tip": "Совет",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.10",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.11",
 "disabled": "Отключено",
 "unknown": "неизвестно",
 "unknownReason": "Причина неизвестна",
@@ -4964,10 +4980,18 @@ var I18N_DICT = {
 "themeDark": "Тема: Тёмная",
 "themeLight": "Тема: Светлая",
 "devBadge": "Нативная",
+"devBadgeCn": "Сообщество",
+"devBadgeUnknown": "Не проверено",
+"devGlobalTitle": "iQOO Z10x Global",
+"devGlobalSub": "I2404 (PD2445F_EX) · Dimensity 7300 (MT6878) · OriginOS 6 (Android 16)",
+"devCnTitle": "iQOO Z10x China",
+"devCnSub": "V2445A (PD2445M) · Dimensity 7300 (MT6878) · OriginOS 5 · проверено сообществом",
+"devUnknownTitle": "iQOO Z10x",
+"devUnknownSub": "Обнаружена модель: {model} · Совместимость не проверена",
 "devPeak": "Теоретический пик",
 "devCap": "Лимит тока",
 "devChan": "Канал подачи",
-"engineTitle": "Z10x Smart Engine · v5.8.10 Auto Cool",
+"engineTitle": "Z10x Smart Engine · v5.8.11 CN Compat",
 "autoAdaptive": "Автоадаптация",
 "v3CableWarn": "Предупреждение кабеля / USB-C: высокая температура порта или просадка напряжения VBUS.",
 "v3ChgIc": "Контроллер заряда",
@@ -5132,7 +5156,7 @@ var I18N_DICT = {
 "navHome": "Главная",
 "navCharging": "Зарядка",
 "navAdvanced": "Дополнительно",
-"footerEdition": "Нативная версия I2404 v5.8.10 Auto Cool · OriginOS 6",
+"footerEdition": "Нативная версия I2404 / V2445A v5.8.11 CN Compat · OriginOS 6 / 5",
 "footerEngine": "Dimensity 7300 (MT6878) · прямое управление DCHG_FCC<br>Версия — в информации о модуле",
 "staticCap": "Статический лимит",
 "safeNote": "Введите <b>0</b> = без доп. ограничения (рекомендуется; действует Лимит × Термоснижение).",
@@ -5416,7 +5440,7 @@ var I18N_DICT = {
 "votWhyNoPort": "На устройстве нет порта тока DCHG_FCC"
 },
 "zh": {
-"pageTitle": "iQOO Z10x 充电加速 v5.8.10",
+"pageTitle": "iQOO Z10x 充电加速 v5.8.11",
 "subTitle": "充电加速服务",
 "loading": "加载中",
 "loadingEllipsis": "加载中...",
@@ -5438,7 +5462,7 @@ var I18N_DICT = {
 "set": "设定",
 "to": "至",
 "tip": "提示",
-"bannerAlt": "iQOO Z10x Charge Boost v5.8.10",
+"bannerAlt": "iQOO Z10x Charge Boost v5.8.11",
 "disabled": "未启用",
 "unknown": "未知",
 "unknownReason": "原因未知",
@@ -5453,10 +5477,18 @@ var I18N_DICT = {
 "themeDark": "主题：深色",
 "themeLight": "主题：浅色",
 "devBadge": "原生",
+"devBadgeCn": "社区支持",
+"devBadgeUnknown": "未验证",
+"devGlobalTitle": "iQOO Z10x 全球版",
+"devGlobalSub": "I2404 (PD2445F_EX) · 天玑 7300 (MT6878) · OriginOS 6 (Android 16)",
+"devCnTitle": "iQOO Z10x 中国版",
+"devCnSub": "V2445A (PD2445M) · 天玑 7300 (MT6878) · OriginOS 5 · 社区实测可用",
+"devUnknownTitle": "iQOO Z10x",
+"devUnknownSub": "检测到型号：{model} · 兼容性未验证",
 "devPeak": "理论峰值",
 "devCap": "电流上限",
 "devChan": "注入通道",
-"engineTitle": "Z10x 智能引擎 · v5.8.10 Auto Cool",
+"engineTitle": "Z10x 智能引擎 · v5.8.11 CN Compat",
 "autoAdaptive": "自适应",
 "v3CableWarn": "线缆 / USB-C 接口警告：检测到接口高温或 VBUS 电压跌落。",
 "v3ChgIc": "充电 IC",
@@ -5621,7 +5653,7 @@ var I18N_DICT = {
 "navHome": "首页",
 "navCharging": "充电",
 "navAdvanced": "高级",
-"footerEdition": "I2404 原生版 v5.8.10 Auto Cool · OriginOS 6",
+"footerEdition": "I2404 / V2445A 原生版 v5.8.11 CN Compat · OriginOS 6 / 5",
 "footerEngine": "Dimensity 7300 (MT6878) · DCHG_FCC 直控<br>版本号见模块信息",
 "staticCap": "静态封顶",
 "safeNote": "填 <b>0</b> = 不额外封顶（推荐；由 上限 × 温度降额 决定）。",
@@ -5907,7 +5939,7 @@ var I18N_DICT = {
 };
 
 // ============================================================
-//  Language / Theme (v5.8.10 Auto Cool)
+//  Language / Theme (v5.8.11 CN Compat)
 //  Default language: ?lang= > localStorage > browser language > en
 // ============================================================
 var LANG_KEY = 'vfcs_ios_lang_v1';
@@ -8637,7 +8669,28 @@ function doResume(){
 // 把一份快照完整画到界面上。
 //   【为什么抽成一个函数】首屏本地快照 / 守护缓存 / 现场直读 三条路都走这里，
 //   保证"渲染逻辑只有一份"，不会出现某条路径少画一块。
+function renderDeviceCard(d){
+  var dev = (d && d.dev) || {};
+  var v = dev.variant || '';
+  var badge = $('dvBadge'), title = $('dvTitle'), sub = $('dvSub');
+  if (!badge || !title || !sub) return;
+  if (v === 'cn_v2445a'){
+    badge.textContent = _tr('devBadgeCn');
+    title.textContent = _tr('devCnTitle');
+    sub.textContent = _tr('devCnSub');
+  } else if (v === 'unknown'){
+    badge.textContent = _tr('devBadgeUnknown');
+    title.textContent = _tr('devUnknownTitle');
+    sub.textContent = _tr('devUnknownSub', {model: dev.model || '—'});
+  } else if (v === 'global_i2404'){
+    badge.textContent = _tr('devBadge');
+    title.textContent = _tr('devGlobalTitle');
+    sub.textContent = _tr('devGlobalSub');
+  }
+}
+
 function renderAll(d){
+  renderDeviceCard(d);
   renderMonitor(d);
   renderFactory(d);
   renderWhy(d);

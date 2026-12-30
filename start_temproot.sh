@@ -15,7 +15,7 @@ fi
 
 NODE=/sys/class/vfcs_class/fchg_fcc_ma
 if [ ! -e "$NODE" ]; then
-	echo "[ERR] $NODE not found - is this an iQOO Z10x (I2404)?"
+	echo "[ERR] $NODE not found - is this an iQOO Z10x (I2404 / V2445A)?"
 	exit 1
 fi
 

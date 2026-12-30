@@ -9,12 +9,12 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.10%20Auto%20Cool-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.11%20CN%20Compat-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
 
-**iQOO Z10x Charge Boost** is a KernelSU / APatch / Magisk module that unlocks and stabilizes the native **8000 mA** VFCS charging ceiling on the **iQOO Z10x Global (I2404 / PD2445F_EX / MediaTek Dimensity 7300 / MT6878 / OriginOS 6)** while keeping the battery pack below its thermal limit.
+**iQOO Z10x Charge Boost** is a KernelSU / APatch / Magisk module that unlocks and stabilizes the native **8000 mA** VFCS charging ceiling on the **iQOO Z10x Global (I2404 / PD2445F_EX / MediaTek Dimensity 7300 / MT6878 / OriginOS 6)** while keeping the battery pack below its thermal limit. The **iQOO Z10x China (V2445A / PD2445M / OriginOS 5)** is community-tested on the same MT6878 `vfcs_class` path.
 
 The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_ma` sysfs node and never modifies the device tree, kernel image, or system partitions. Its leading design rule is **battery first** — full speed below **44.5 °C**, one clean step to **6305 mA (~30 W)** at **44.5 °C**, and a stable return to **8000 mA** once the pack cools to **44.0 °C**.
 
@@ -58,6 +58,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **Liquid Glass WebUI (v5.8.6):** single-file control panel with iOS 18-inspired light/dark/auto themes and Vietnamese / English / Russian / Simplified Chinese UI, atomic `status.json` cache, and `SIGUSR1` wake so saved settings apply immediately.
 - **TempRoot helpers (v5.8.4):** manual `start_temproot.sh` / `stop_temproot.sh` for temp-root sessions, with stale lock/PID-reuse recovery.
 - **Action button & diagnostics:** hardware-key Action menu, log export (`logdump.sh`), vote-log inspection, and live thermal/power path diagnosis.
+- **Variant detection (v5.8.11):** identifies Global I2404, China V2445A (community-tested), or unknown models in live JSON, health output, and the WebUI device card.
 
 ---
 
@@ -66,22 +67,23 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Item | Value |
 |---|---|
 | Device | iQOO Z10x Global (I2404 / PD2445F_EX) |
+| Community-tested variant | iQOO Z10x China (V2445A / PD2445M) — OriginOS 5 (Android 15), ~7000 mA reported |
 | SoC | MediaTek Dimensity 7300 (MT6878) |
-| OS | OriginOS 6 |
+| OS | OriginOS 6 (Global) / OriginOS 5 (China) |
 | Control node | `/sys/class/vfcs_class/fchg_fcc_ma` |
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.10-autocool` (versionCode `36300`) |
+| Module version | `3578-I2404-v5.8.11-cncompat` (versionCode `36310`) |
 | Module ID | `i2404_charge_boost` |
 
-**Only for iQOO Z10x (I2404).** Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
+**Built for iQOO Z10x Global (I2404).** Community-tested on the China variant **iQOO Z10x V2445A (PD2445M) / OriginOS 5**, where the same `vfcs_class/fchg_fcc_ma` path reached ~7000 mA. CN users should keep the same 8000 mA ceiling and battery-first thermal policy; there is no CN-specific current calibration yet. Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
 
 ---
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.10_AutoCool.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.10_AutoCool.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.11_CNCompat.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.11_CNCompat.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -133,6 +135,7 @@ The repository root **is** the module root, so the source can be inspected, fork
 ├── logdump.sh               # diagnostic log exporter
 ├── uninstall.sh             # cleanup on uninstall
 ├── skip_mount               # prevents /system overlay
+├── LICENSE                  # MIT license
 └── changelog.md             # full version history
 ```
 
@@ -140,7 +143,14 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.10 Auto Cool
+## 🧾 Recent changes — v5.8.11 CN Compat
+
+- **Variant detection:** identifies Global I2404, China V2445A (community-tested), or unknown models in live JSON, `health`, and the WebUI device card.
+- **CN note:** documents the CN V2445A / OriginOS 5 community report (~7000 mA) and marks it community-tested; Global I2404 remains the native target.
+- **Safety unchanged:** no changes to 8000 mA ceiling, 44.5 °C/44.0 °C battery guard, 45 °C hard ceiling, Auto band, or emergency guards.
+- **UI/translations:** variant badge and device details in all four languages (vi/en/ru/zh); branding bumped to v5.8.11 CN Compat.
+
+### Previous release — v5.8.10 Auto Cool
 
 - **Charge Cool Mode is now automatic:** it arms on every charge session without a tap; the WebUI button disables it for the current session only.
 - **Safety unchanged:** brightness/data/hotspot restore on unplug, toggle off, stop/restore, and boot recovery; 8000 mA ceiling and thermal guards untouched.

@@ -430,6 +430,7 @@ SAFE_CAP=0               # 0 = derive from model default (see load_safe_table)
 #   mtk  = 天玑（sysfs 申请层 + 防降流）
 DEV_CLASS=""
 DEV_MODEL=""
+DEV_VARIANT=""
 
 # DT 声明的电流上限（只读参考值，I2404 实测）：
 #   vivo,fchg-curr-max-ma      15600  普通闪充
@@ -2160,9 +2161,23 @@ SAFE_DROP_TOTAL=0
 DROP_SESSION=0
 
 load_safe_table() {
-	local m
+	local m _pm _pd _mkey
 	m=$(getprop ro.product.vendor.model 2>/dev/null)
+	_pm=$(getprop ro.product.model 2>/dev/null)
+	_pd=$(getprop ro.product.vendor.device 2>/dev/null)
+	[ -n "$_pd" ] || _pd=$(getprop ro.product.device 2>/dev/null)
+	[ -n "$m" ] || m="$_pm"
 	DEV_MODEL="$m"
+	# v5.8.11: identify the iQOO Z10x variant for diagnostics/UI only.
+	#   Global I2404 (PD2445F_EX) is the native target; China V2445A
+	#   (PD2445M, OriginOS 5) is community-tested on the same MT6878
+	#   vfcs_class path. Control logic and safety limits are unchanged.
+	_mkey="$m $_pm $_pd"
+	case "$_mkey" in
+		*V2445A*|*PD2445M*) DEV_VARIANT="cn_v2445a" ;;
+		*I2404*|*PD2445F*) DEV_VARIANT="global_i2404" ;;
+		*) DEV_VARIANT="unknown" ;;
+	esac
 
 	# 设备类别：以 voter 通道可用性为准（架构差异，不是机型名猜测）。
 	#   骁龙 SM8750（V2408A/V2463A）实测 pmic-votable 完整可用 -> qcom
@@ -2199,7 +2214,7 @@ load_safe_table() {
 	local _sig="$DEV_CLASS|$SAFE_LOW|$SAFE_CAP|$THERM_EN"
 	if [ "$_sig" != "$SAFE_LOG_SIG" ]; then
 		SAFE_LOG_SIG="$_sig"
-		log "dev_class=$DEV_CLASS model=${m:-unknown} static_cap=${SAFE_LOW:-(none)} therm=${THERM_EN}"
+		log "dev_class=$DEV_CLASS model=${m:-unknown} variant=$DEV_VARIANT static_cap=${SAFE_LOW:-(none)} therm=${THERM_EN}"
 	fi
 	return 0
 }
@@ -7559,7 +7574,7 @@ emit_json() {
 	#   所以由后端输出，避免前端硬编码与脚本常量漂移。
 	_J="${_J}\"tcWarn\":${_j_tcwarn},\"tcCapA\":${_j_tccapa},\"tcCapB\":${_j_tccapb},\"tcRelease\":${_j_tcrel},\"tcRecover\":${_j_tcrec}},"
 	_J="${_J}\"safecap\":{\"en\":${_j_sfen},\"cap\":${_j_sfcap},\"dropTotal\":${_j_sfdrop}},"
-	_J="${_J}\"dev\":{\"class\":\"${_S_devc}\",\"model\":\"${_S_devm}\"},"
+	_J="${_J}\"dev\":{\"class\":\"${_S_devc}\",\"model\":\"${_S_devm}\",\"variant\":\"${DEV_VARIANT}\"},"
 	v3_load_conf
 	v4_load_conf
 	local _v3_spr=0 _v3_cool=0 _v3_fo=0 _v3_bm=0 _v3_bs=0 _v3_tic="" _v3_tsh="" _v3_tusb="" _v3_adp=0 _v3_scr=0 _v3_call=0
@@ -8996,6 +9011,8 @@ case "$1" in
 		echo "bat_status=${_st:-—}"
 		echo "soc=${_soc}"
 		echo "active=$ACTIVE"
+		echo "device_model=${DEV_MODEL:-unknown}"
+		echo "device_variant=${DEV_VARIANT:-unknown}"
 
 		# ---- 6. 判决层残留（最容易出问题的地方）----
 		local _t _fa _fv
