@@ -43,19 +43,24 @@ _sys_is_shared() {
 	return 1
 }
 
+_DBG_MOUNT_TRIED=0
 _dbg_mount() {
 	[ -d /sys/kernel/debug/pmic-votable ] && return 0
 	[ "${_VFCS_MNTNS:-0}" = "1" ] || return 1
+	# v5.8.12: retrying a failed mount inside the same short-lived process
+	# only repeats two readlink forks; remember the attempt.
+	[ "$_DBG_MOUNT_TRIED" = "1" ] && return 1
+	_DBG_MOUNT_TRIED=1
 	local _bb="" _b _ns1 _nss
-	for _b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /sbin/busybox; do
-		[ -x "$_b" ] && { _bb="$_b"; break; }
-	done
-	[ -n "$_bb" ] || _bb=$(command -v busybox 2>/dev/null)
 	_ns1=$(readlink /proc/1/ns/mnt 2>/dev/null)
 	_nss=$(readlink /proc/self/ns/mnt 2>/dev/null)
 	if [ -n "$_ns1" ] && [ -n "$_nss" ] && [ "$_ns1" = "$_nss" ]; then
 		return 1
 	fi
+	for _b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /sbin/busybox; do
+		[ -x "$_b" ] && { _bb="$_b"; break; }
+	done
+	[ -n "$_bb" ] || _bb=$(command -v busybox 2>/dev/null)
 	if _sys_is_shared; then
 		if [ -n "$_bb" ]; then
 			"$_bb" mount --make-rprivate / 2>/dev/null || \
@@ -218,6 +223,14 @@ BATT_GUARD_R5=440
 #   enough to actually shed heat, so the charge stays steady instead of
 #   flapping between 17W and 26W.
 BATT_GUARD_HOLD=40
+# ★ v5.8.12: prevent 8000<->6305 sawtooth. If the pack re-enters the 44.5C
+#   guard within 5 minutes of being released back to 8000mA, require a deeper
+#   cool-down (43.5C held for 60s) before releasing again. At 6305mA the pack
+#   settles around 43.8-44.0C, so it stays at the stable 6305mA step instead
+#   of cycling 8000/6305 every ~80s.
+BATT_GUARD_DEEP_R1=435
+BATT_GUARD_HOLD_DEEP=60
+BATT_GUARD_RELAPSE_WINDOW=300
 
 CAP_A=6305
 CAP_B=4392
@@ -400,6 +413,8 @@ CAL_MAX=8000            # Compat fallback when DT is completely unreadable
 CAL_ABS_HARD=12000
 CAL_MAX_CACHE=""
 CAL_DT_MAX_CACHE=""
+DEV_CACHE_FILE="/data/adb/i2404_charge_boost.dev"
+DT_MAX_CACHE_FILE="/data/adb/i2404_charge_boost.dtmax"
 
 # ---- 温控参数（WebUI 可调，不再写死）----
 #   THERM_EN    : 温控总开关（1=启用 0=关闭）
@@ -437,11 +452,35 @@ DEV_VARIANT=""
 #   vivo,pps-fchg-curr-max-ma  10000  PPS
 #   vivo,ufcs-fchg-curr-max-ma  8000  UFCS
 #   cal_max() 取的是第一条（普通闪充通道）。
-cal_dt_max() {
-	local v
-	[ -n "$CAL_DT_MAX_CACHE" ] && { echo "$CAL_DT_MAX_CACHE"; return 0; }
+cal_dt_max_v() {
+	local v _bid="" _cbid="" _cval=""
+	CAL_DT_MAX_VAL=""
+	if [ -n "$CAL_DT_MAX_CACHE" ]; then
+		CAL_DT_MAX_VAL="$CAL_DT_MAX_CACHE"
+		return 0
+	fi
 
-	v=$(dt_cur_max 2>/dev/null)
+	# v5.8.12: DT max is static for this kernel boot. Cache it keyed by
+	# boot_id so a fresh getjson/daemon/WebUI process does not fork od+awk.
+	read -r _bid < /proc/sys/kernel/random/boot_id 2>/dev/null
+	if [ -n "$_bid" ] && [ -r "$DT_MAX_CACHE_FILE" ]; then
+		read -r _cbid _cval < "$DT_MAX_CACHE_FILE" 2>/dev/null
+		if [ "$_cbid" = "$_bid" ]; then
+			case "$_cval" in
+				''|*[!0-9]*) ;;
+				*)
+					if [ "$_cval" -ge "$CAL_DANGER" ] && [ "$_cval" -le "$CAL_ABS_HARD" ]; then
+						CAL_DT_MAX_CACHE="$_cval"
+						CAL_DT_MAX_VAL="$_cval"
+						return 0
+					fi
+					;;
+			esac
+		fi
+	fi
+
+	dt_cur_max_v
+	v="$DT_CUR_MAX_VAL"
 	case "$v" in
 		''|*[!0-9]*) v="" ;;
 		*)
@@ -456,12 +495,22 @@ cal_dt_max() {
 	#   永远无法分辨"DT 真的说了 15600"和"读不到所以编了一个"。
 	#   调用方（cal_max）已经各自处理了空值。
 	CAL_DT_MAX_CACHE="$v"
-	echo "$v"
+	CAL_DT_MAX_VAL="$v"
+	if [ -n "$v" ] && [ -n "$_bid" ]; then
+		echo "$_bid $v" > "$DT_MAX_CACHE_FILE" 2>/dev/null
+	fi
 }
 
-cal_max() {
+cal_dt_max() {
+	cal_dt_max_v
+	[ -n "$CAL_DT_MAX_VAL" ] && echo "$CAL_DT_MAX_VAL"
+}
+
+CAL_MAX_VAL=""
+cal_max_v() {
 	local v dt
-	[ -n "$CAL_MAX_CACHE" ] && { echo "$CAL_MAX_CACHE"; return 0; }
+	CAL_MAX_VAL=""
+	[ -n "$CAL_MAX_CACHE" ] && { CAL_MAX_VAL="$CAL_MAX_CACHE"; return 0; }
 
 	# ★ v3515 方案 B：默认只信本机 DT，超频档需显式 CAL_OC=1
 	#
@@ -472,7 +521,11 @@ cal_max() {
 	#
 	#   注意 dt_cur_max 内部只做「能读就返回」的粗过滤，这里再统一夹一次，
 	#   保证无论如何都不会把越界的脏值喂给下游的 clamp。
-	dt=$(cal_dt_max 2>/dev/null)
+	# v5.8.12: call the no-subshell helper so CAL_DT_MAX_CACHE survives.
+	# Calling $(cal_dt_max) used to populate the cache only inside the child,
+	# so every getjson re-ran od|awk on the DT max three times.
+	cal_dt_max_v
+	dt="$CAL_DT_MAX_VAL"
 	case "$dt" in ''|*[!0-9]*) dt="" ;; esac
 
 	if [ -n "$dt" ]; then
@@ -501,13 +554,20 @@ cal_max() {
 	esac
 
 	CAL_MAX_CACHE="$v"
-	echo "$v"
+	CAL_MAX_VAL="$v"
+}
+
+cal_max() {
+	cal_max_v
+	echo "$CAL_MAX_VAL"
 }
 
 cal_max_refresh() {
+	# v5.8.12: the DT max is static read-only firmware data; only the OC
+	# ceiling changes per profile. Clearing CAL_DT_MAX_CACHE forced an
+	# od|awk DT read on every load_profile/getjson poll.
 	CAL_MAX_CACHE=""
-	CAL_DT_MAX_CACHE=""
-	cal_max >/dev/null 2>&1
+	cal_max_v
 }
 
 CAL_DANGER=2000
@@ -634,6 +694,8 @@ BG_CAP=999999
 BG_RECOVER_T=0
 BG_REARM_T=0
 BG_LAST_RELEASE_TS=0
+BG_RELEASE_TS=0
+BG_RELAPSE=0
 BG_PREV_T=""
 BG_PREV_TS=0
 BG_RELEASED=0
@@ -692,18 +754,24 @@ prof_live_flags() {
 	return 0
 }
 
-_prof_flag() {
+PFL_VAL=""
+_prof_flag_v() {
 	local _pf_key="$1" _pf_def="${2:-0}" _pf_k _pf_v
+	PFL_VAL="$_pf_def"
 	if [ -f "$PROFILE_FILE" ]; then
 		while IFS='=' read -r _pf_k _pf_v; do
 			[ "$_pf_k" = "$_pf_key" ] || continue
 			case "$_pf_v" in
-				0|1) echo "$_pf_v"; return 0 ;;
+				0|1) PFL_VAL="$_pf_v"; return 0 ;;
 			esac
 			break
 		done < "$PROFILE_FILE" 2>/dev/null
 	fi
-	echo "$_pf_def"
+	return 0
+}
+_prof_flag() {
+	_prof_flag_v "$1" "$2"
+	echo "$PFL_VAL"
 }
 
 log() {
@@ -724,7 +792,8 @@ log() {
 	#     log() 完全感知不到，照样往磁盘写；反过来打开也不生效。
 	#     现读代价约 1~2ms，而 log() 本身最多每轮写一行，完全可接受。
 	local _log_en_live
-	_log_en_live=$(_prof_flag LOG_EN 1)
+	_prof_flag_v LOG_EN 1
+	_log_en_live="$PFL_VAL"
 	[ "$_log_en_live" = "0" ] && return 0
 
 	# ---- v3.5.11：日志轮转 ----
@@ -860,14 +929,20 @@ rfs() {
 	fi
 }
 
-read_soc() {
+RSOC_VAL=""
+read_soc_v() {
 	# ★ v3543：read 内建替代 $(cat)，避免 fork（13.9ms → 0.7ms）。
 	local v=""
-	read -r v < /sys/class/power_supply/battery/capacity 2>/dev/null
+	RSOC_VAL=""
+	[ -r /sys/class/power_supply/battery/capacity ] && read -r v < /sys/class/power_supply/battery/capacity 2>/dev/null
 	case "$v" in
-		''|*[!0-9]*) echo "" ;;
-		*) echo "$v" ;;
+		''|*[!0-9]*) ;;
+		*) RSOC_VAL="$v" ;;
 	esac
+}
+read_soc() {
+	read_soc_v
+	echo "$RSOC_VAL"
 }
 
 f10s() {
@@ -880,22 +955,45 @@ f10() {
 	echo "$(($1 / 10)).$(($1 % 10))"
 }
 
-_norm_temp() {
+# v5.8.12: set global _NORM_T without a subshell; _norm_temp keeps the old
+# echo interface for existing call sites.
+_norm_temp_v() {
 	local v="$1"
+	_NORM_T=""
 	case "$v" in
-		''|*[!0-9-]*) echo ""; return ;;
+		''|*[!0-9-]*) return ;;
 	esac
-
-	[ "$v" -le 0 ] && { echo ""; return; }
+	[ "$v" -le 0 ] && return
 	if [ "$v" -gt 10000 ]; then
-		echo "$((v / 100))"
+		_NORM_T=$((v / 100))
 	elif [ "$v" -gt 1000 ]; then
-		echo "$((v / 10))"
+		_NORM_T=$((v / 10))
 	elif [ "$v" -gt 200 ]; then
-		echo "$v"
+		_NORM_T=$v
 	else
-		echo "$((v * 10))"
+		_NORM_T=$((v * 10))
 	fi
+}
+
+_norm_temp() {
+	_norm_temp_v "$1"
+	echo "$_NORM_T"
+}
+
+# v5.8.12: zero-fork epoch seconds where the shell supports EPOCHREALTIME
+# (mksh on Android and bash in tests); fall back to date otherwise.
+NOW_EPOCH=""
+_now_epoch() {
+	NOW_EPOCH=""
+	case "${EPOCHREALTIME:-}" in
+		[0-9]*.[0-9]*) NOW_EPOCH="${EPOCHREALTIME%.*}" ;;
+	esac
+	case "$NOW_EPOCH" in
+		''|*[!0-9]*)
+			NOW_EPOCH=$(date +%s 2>/dev/null)
+			case "$NOW_EPOCH" in ''|*[!0-9]*) NOW_EPOCH="" ;; esac
+			;;
+	esac
 }
 
 BOARD_ZONE_CACHE=""
@@ -914,26 +1012,33 @@ BOARD_TYPE_EXACT="bat_board1_ntc bat_board_ntc board_ntc charger_ntc chg_ic_ther
 
 BOARD_TYPE_FUZZY="bat_board board_temp board_therm sub_board_therm ap_therm btb chg_ic_therm charger_ntc chg_therm quiet_therm usb-therm usb_conn"
 
-_board_zone_by_type() {
-	local z t k p
+BOARD_ZONE_FOUND=""
+_board_zone_by_type_v() {
+	local z t k p v
 
+	BOARD_ZONE_FOUND=""
 	for p in $BOARD_CMS_TEMP_NODES; do
 		[ -r "$p" ] || continue
-
-		[ -n "$(_norm_temp "$(cat "$p" 2>/dev/null)")" ] || continue
-		echo "$p"; return 0
+		v=""; read -r v < "$p" 2>/dev/null
+		_norm_temp_v "$v"
+		[ -n "$_NORM_T" ] || continue
+		BOARD_ZONE_FOUND="$p"
+		return 0
 	done
 
 	# ---- ② 精确匹配 ----
 	for k in $BOARD_TYPE_EXACT; do
 		for z in /sys/class/thermal/thermal_zone*; do
 			[ -d "$z" ] || continue
-			t=$(cat "$z/type" 2>/dev/null)
+			[ -r "$z/type" ] || continue
+			t=""; read -r t < "$z/type" 2>/dev/null
 			[ "$t" = "$k" ] || continue
 			[ -r "$z/temp" ] || continue
-
-			[ -n "$(_norm_temp "$(cat "$z/temp" 2>/dev/null)")" ] || continue
-			echo "$z/temp"; return 0
+			v=""; read -r v < "$z/temp" 2>/dev/null
+			_norm_temp_v "$v"
+			[ -n "$_NORM_T" ] || continue
+			BOARD_ZONE_FOUND="$z/temp"
+			return 0
 		done
 	done
 
@@ -941,37 +1046,49 @@ _board_zone_by_type() {
 	for k in $BOARD_TYPE_FUZZY; do
 		for z in /sys/class/thermal/thermal_zone*; do
 			[ -d "$z" ] || continue
-			t=$(cat "$z/type" 2>/dev/null)
+			[ -r "$z/type" ] || continue
+			t=""; read -r t < "$z/type" 2>/dev/null
 			case "$t" in
 				*"$k"*) ;;
 				*) continue ;;
 			esac
 			[ -r "$z/temp" ] || continue
-			[ -n "$(_norm_temp "$(cat "$z/temp" 2>/dev/null)")" ] || continue
-			echo "$z/temp"; return 0
+			v=""; read -r v < "$z/temp" 2>/dev/null
+			_norm_temp_v "$v"
+			[ -n "$_NORM_T" ] || continue
+			BOARD_ZONE_FOUND="$z/temp"
+			return 0
 		done
 	done
 
 	for z in thermal_zone50 thermal_zone45 thermal_zone43; do
 		p="/sys/class/thermal/$z/temp"
 		[ -r "$p" ] || continue
-		t=$(cat "/sys/class/thermal/$z/type" 2>/dev/null)
+		[ -r "/sys/class/thermal/$z/type" ] || continue
+		t=""; read -r t < "/sys/class/thermal/$z/type" 2>/dev/null
 		[ -n "$t" ] || continue
 
 		case "$t" in
 			*bat_board*|*board_ntc*|*board_therm*|*btb*|*charger_ntc*|*chg_ic*|*chg_therm*)
 				;;
 			*)
-
 				continue
 				;;
 		esac
 
-		[ -n "$(_norm_temp "$(cat "$p" 2>/dev/null)")" ] || continue
-		echo "$p"; return 0
+		v=""; read -r v < "$p" 2>/dev/null
+		_norm_temp_v "$v"
+		[ -n "$_NORM_T" ] || continue
+		BOARD_ZONE_FOUND="$p"
+		return 0
 	done
 
 	return 1
+}
+_board_zone_by_type() {
+	_board_zone_by_type_v
+	[ -n "$BOARD_ZONE_FOUND" ] && echo "$BOARD_ZONE_FOUND"
+	[ -n "$BOARD_ZONE_FOUND" ]
 }
 
 _board_zone_ensure() {
@@ -984,10 +1101,9 @@ _board_zone_ensure() {
 		BOARD_ZONE_TRIES=$((BOARD_ZONE_TRIES + 1))
 	fi
 
-	local p
-	p=$(_board_zone_by_type)
-	if [ -n "$p" ]; then
-		BOARD_ZONE_CACHE="$p"
+	_board_zone_by_type_v
+	if [ -n "$BOARD_ZONE_FOUND" ]; then
+		BOARD_ZONE_CACHE="$BOARD_ZONE_FOUND"
 		BOARD_ZONE_STATE="ok"
 		return 0
 	fi
@@ -995,15 +1111,16 @@ _board_zone_ensure() {
 	return 1
 }
 
-read_temp_board() {
+BT_VAL=""
+read_temp_board_v() {
 	local f v r
+	BT_VAL=""
 
 	if _board_zone_ensure; then
 		# ★ v3543：read 内建。
 		v=""; read -r v < "$BOARD_ZONE_CACHE" 2>/dev/null
-		r=$(_norm_temp "$v")
-		[ -n "$r" ] && { echo "$r"; return; }
-
+		_norm_temp_v "$v"; r=$_NORM_T
+		if [ -n "$r" ]; then BT_VAL="$r"; return 0; fi
 		BOARD_ZONE_STATE=""
 		BOARD_ZONE_CACHE=""
 	fi
@@ -1013,70 +1130,64 @@ read_temp_board() {
 		/sys/class/thermal/thermal_zone45/temp \
 		/sys/class/thermal/thermal_zone43/temp
 	do
-		v=$(cat "$f" 2>/dev/null)
-		r=$(_norm_temp "$v")
-		[ -n "$r" ] && { echo "$r"; return; }
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
+		_norm_temp_v "$v"; r=$_NORM_T
+		if [ -n "$r" ]; then BT_VAL="$r"; return 0; fi
 	done
-	echo ""
+	return 0
+}
+read_temp_board() {
+	read_temp_board_v
+	echo "$BT_VAL"
 }
 
-read_temp_batt() {
+BATT_T_VAL=""
+read_temp_batt_v() {
 	local f v r
+	BATT_T_VAL=""
 	for f in \
 		/sys/class/power_supply/battery/temp \
 		/sys/class/power_supply/battery/temperature \
 		/sys/class/power_supply/bq_bms/temp
 	do
-		v=$(cat "$f" 2>/dev/null)
-		r=$(_norm_temp "$v")
-		[ -n "$r" ] && { echo "$r"; return; }
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
+		_norm_temp_v "$v"; r=$_NORM_T
+		if [ -n "$r" ]; then BATT_T_VAL="$r"; return 0; fi
 	done
-	echo ""
+	return 0
+}
+read_temp_batt() {
+	read_temp_batt_v
+	echo "$BATT_T_VAL"
 }
 
-# ---- I2404 v2 Smart Guards (Balanced / Charger IC / Shell / Bypass) ----
-# ★ v5.6.3: BAL_CAP_MA is the ceiling for the user-selected "Balanced" profile
-#   (ACTIVE=2). Auto-Balanced is now entered only in the last 10% below the
-#   active charge limit or when the pack reaches the 44.5C battery guard, so
-#   it genuinely runs Cool Cruise (6305mA) there. Below that fast band the
-#   pack stays in Auto Turbo Sprint at the full 8000mA request.
-BAL_CAP_MA=6305
-AUTOBAL_CAP_MA=6305
-BAL_TB_START=430
-BAL_TB_STOP=500
-BAL_TC_WARN=450
-BAL_TC_CAP_A=460
-BAL_TC_CAP_B=470
-BAL_TC_RELEASE=480
-BAL_TC_RECOVER=440
-
-# ★ v5.8.1: charger-IC guard is emergency-only. The old 56.0/58.0C steps
-#   capped to 6305/4392mA while the pack was still ~43C, so the user's 44.5C
-#   battery step was never reached. 58.0/60.0C keeps the same 6305/4392mA
-#   backstop, but above the normal battery-first envelope.
-CHG_IC_SOFT=580
-CHG_IC_HARD=600
-CHG_IC_RELEASE=615
-
-SHELL_SOFT_AGG=450
-SHELL_SOFT_BAL=440
-SHELL_SOFT_AUTOBAL=470
-SHELL_CAP_MA=8000
-
+R_TIC="" R_TSH="" R_TUSB=""
+read_temp_chg_ic_v() {
+	local v="" r
+	R_TIC=""
+	[ -r /sys/class/cms_class/charger_therm_temp ] && read -r v < /sys/class/cms_class/charger_therm_temp 2>/dev/null
+	_norm_temp_v "$v"; r=$_NORM_T
+	[ -n "$r" ] && [ "$r" -gt 0 ] && R_TIC="$r"
+	return 0
+}
 read_temp_chg_ic() {
-	local v r
-	v=$(cat /sys/class/cms_class/charger_therm_temp 2>/dev/null)
-	r=$(_norm_temp "$v")
-	[ -n "$r" ] && [ "$r" -gt 0 ] && { echo "$r"; return; }
-	echo ""
+	read_temp_chg_ic_v
+	echo "$R_TIC"
 }
 
+read_temp_shell_v() {
+	local v="" r
+	R_TSH=""
+	[ -r /sys/class/cms_class/vir_shell_temp ] && read -r v < /sys/class/cms_class/vir_shell_temp 2>/dev/null
+	_norm_temp_v "$v"; r=$_NORM_T
+	[ -n "$r" ] && [ "$r" -gt 0 ] && R_TSH="$r"
+	return 0
+}
 read_temp_shell() {
-	local v r
-	v=$(cat /sys/class/cms_class/vir_shell_temp 2>/dev/null)
-	r=$(_norm_temp "$v")
-	[ -n "$r" ] && [ "$r" -gt 0 ] && { echo "$r"; return; }
-	echo ""
+	read_temp_shell_v
+	echo "$R_TSH"
 }
 
 bypass_charge_active() {
@@ -1192,13 +1303,19 @@ v3_apply_chg_limit() {
 #   before the limit uses Cool Cruise (6305mA) so the top of the charge is
 #   calmer while still charging fast up to the limit.
 AUTO_FAST_MARGIN=10
-auto_fast_end_soc() {
-	local _lim="$V3_CHG_LIMIT"
+AUTO_FAST_END_SOC=90
+auto_fast_end_soc_v() {
+	local _lim="$V3_CHG_LIMIT" _end
 	[ -f "$FULLONCE_FLAG" ] && _lim=100
 	case "$_lim" in 80|85|90|95|100) ;; *) _lim=100 ;; esac
-	local _end=$((_lim - AUTO_FAST_MARGIN))
+	_end=$((_lim - AUTO_FAST_MARGIN))
 	[ "$_end" -lt "$SOC_MIN" ] && _end="$SOC_MIN"
-	echo "$_end"
+	AUTO_FAST_END_SOC="$_end"
+	return 0
+}
+auto_fast_end_soc() {
+	auto_fast_end_soc_v
+	echo "$AUTO_FAST_END_SOC"
 }
 
 INTELL_ORIG="/data/adb/i2404_charge_boost.intell_orig"
@@ -1404,41 +1521,66 @@ cool_mode_apply() {
 	return 0
 }
 
+read_temp_usb_v() {
+	local v="" r
+	R_TUSB=""
+	[ -r /sys/class/cms_class/usb_conn_temp ] && read -r v < /sys/class/cms_class/usb_conn_temp 2>/dev/null
+	_norm_temp_v "$v"; r=$_NORM_T
+	[ -n "$r" ] && [ "$r" -gt 0 ] && R_TUSB="$r"
+	return 0
+}
 read_temp_usb() {
-	local v r
-	v=$(cat /sys/class/cms_class/usb_conn_temp 2>/dev/null)
-	r=$(_norm_temp "$v")
-	[ -n "$r" ] && [ "$r" -gt 0 ] && { echo "$r"; return; }
-	echo ""
+	read_temp_usb_v
+	echo "$R_TUSB"
 }
 
-read_screen_on() {
+R_SCR="" R_CALL="" R_ADPW=""
+read_screen_on_v() {
 	local v=""
-	[ -r /sys/class/cms_class/backlight_brightness ] || { echo 0; return; }
+	R_SCR=0
+	[ -r /sys/class/cms_class/backlight_brightness ] || return 0
 	read -r v < /sys/class/cms_class/backlight_brightness 2>/dev/null
-	case "$v" in ''|*[!0-9]*) echo 0; return ;; esac
-	[ "$v" -gt 0 ] && echo 1 || echo 0
+	case "$v" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$v" -gt 0 ] && R_SCR=1 || R_SCR=0
+	return 0
+}
+read_screen_on() {
+	read_screen_on_v
+	echo "$R_SCR"
 }
 
-read_calling_state() {
+read_calling_state_v() {
 	local v=""
-	[ -r /sys/class/cms_class/calling_state ] || { echo 0; return; }
+	R_CALL=0
+	[ -r /sys/class/cms_class/calling_state ] || return 0
 	read -r v < /sys/class/cms_class/calling_state 2>/dev/null
-	case "$v" in ''|*[!0-9]*) echo 0; return ;; esac
-	[ "$v" -gt 0 ] && echo 1 || echo 0
+	case "$v" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$v" -gt 0 ] && R_CALL=1 || R_CALL=0
+	return 0
+}
+read_calling_state() {
+	read_calling_state_v
+	echo "$R_CALL"
 }
 
-read_adapter_watts() {
+read_adapter_watts_v() {
 	local v=""
-	[ -r /sys/class/cms_class/adapter_power ] || { echo 0; return; }
+	R_ADPW=0
+	[ -r /sys/class/cms_class/adapter_power ] || return 0
 	read -r v < /sys/class/cms_class/adapter_power 2>/dev/null
-	case "$v" in ''|*[!0-9]*) echo 0; return ;; esac
-	echo "$v"
+	case "$v" in ''|*[!0-9]*) return 0 ;; esac
+	R_ADPW="$v"
+	return 0
+}
+read_adapter_watts() {
+	read_adapter_watts_v
+	echo "$R_ADPW"
 }
 
 v3_adapter_cap_ma() {
 	local w
-	w=$(read_adapter_watts)
+	read_adapter_watts_v
+	w="$R_ADPW"
 	[ "$w" -le 0 ] && { echo 0; return; }
 	if [ "$w" -le 18 ]; then echo 3800
 	elif [ "$w" -le 25 ]; then echo 5000
@@ -1449,15 +1591,22 @@ v3_adapter_cap_ma() {
 
 # The kernel exposes rated adapter watts, not a unique charger/cable ID.
 # Learning is therefore scoped to a coarse wattage class, never a claimed identity.
-v3_adapter_class() {
+V3_ADP_CLASS="unknown"
+v3_adapter_class_v() {
 	local w
-	w=$(read_adapter_watts)
-	case "$w" in ''|*[!0-9]*|0) echo unknown ;;
-		*) if [ "$w" -le 18 ]; then echo 18W
-			elif [ "$w" -le 25 ]; then echo 25W
-			elif [ "$w" -le 35 ]; then echo 35W
-			else echo 44W; fi ;;
+	read_adapter_watts_v
+	w="$R_ADPW"
+	case "$w" in ''|*[!0-9]*|0) V3_ADP_CLASS=unknown ;;
+		*) if [ "$w" -le 18 ]; then V3_ADP_CLASS=18W
+			elif [ "$w" -le 25 ]; then V3_ADP_CLASS=25W
+			elif [ "$w" -le 35 ]; then V3_ADP_CLASS=35W
+			else V3_ADP_CLASS=44W; fi ;;
 	esac
+	return 0
+}
+v3_adapter_class() {
+	v3_adapter_class_v
+	echo "$V3_ADP_CLASS"
 }
 
 v3_recovery_load() {
@@ -1518,15 +1667,21 @@ v3_filter_input_sample() {
 	IBUS_HIST_1="$IBUS_HIST_2"; IBUS_HIST_2="$_i"
 }
 
-v3_adapter_learn_get() {
+V3_ADP_LEARN=0
+v3_adapter_learn_get_v() {
 	local _class="$1" _key _value
-	[ -r "$ADAPTER_LEARN_FILE" ] || { echo 0; return; }
+	V3_ADP_LEARN=0
+	[ -r "$ADAPTER_LEARN_FILE" ] || return 0
 	while IFS='=' read -r _key _value; do
 		if [ "$_key" = "$_class" ]; then
-			case "$_value" in ''|*[!0-9]*) : ;; *) [ "$_value" -ge 1500 ] && [ "$_value" -le 8000 ] && { echo "$_value"; return; } ;; esac
+			case "$_value" in ''|*[!0-9]*) : ;; *) [ "$_value" -ge 1500 ] && [ "$_value" -le 8000 ] && { V3_ADP_LEARN="$_value"; return 0; } ;; esac
 		fi
 	done < "$ADAPTER_LEARN_FILE" 2>/dev/null
-	echo 0
+	return 0
+}
+v3_adapter_learn_get() {
+	v3_adapter_learn_get_v "$1"
+	echo "$V3_ADP_LEARN"
 }
 
 v3_adapter_learn_set() {
@@ -1581,7 +1736,7 @@ v3_update_peakw() {
 # alters any hard thermal release/cap. Temperatures are tenths of a degree C.
 v3_update_thermal_trend() {
 	local _tb="$1" _tc="$2" _tsh="$3" _tic="$4" _now _dt _rise=0 _delta
-	_now=$(date +%s 2>/dev/null)
+	_now_epoch; _now="$NOW_EPOCH"
 	case "$_now" in ''|*[!0-9]*) return 0 ;; esac
 	if [ "$TREND_LAST_TS" -gt 0 ]; then
 		_dt=$((_now - TREND_LAST_TS))
@@ -1642,7 +1797,11 @@ v4_load_conf() {
 			BYPASS_MIN_SOC)
 				case "$v" in ''|*[!0-9]*) ;; *) [ "$v" -le 95 ] && V4_BYPASS_MIN_SOC=$v ;; esac ;;
 			BYPASS_APPS)
-				V4_BYPASS_APPS=$(printf '%s' "$v" | tr -cd 'a-zA-Z0-9._,-') ;;
+				if [ -n "$v" ]; then
+					V4_BYPASS_APPS=$(printf '%s' "$v" | tr -cd 'a-zA-Z0-9._,-')
+				else
+					V4_BYPASS_APPS=""
+				fi ;;
 			NIGHT_START)
 				case "$v" in ''|*[!0-9]*) ;; *) [ "$v" -le 23 ] && V4_NIGHT_START=$v ;; esac ;;
 			NIGHT_END)
@@ -1687,7 +1846,7 @@ v4_fg_pkg_matches() {
 v4_log_history() {
 	local _soc="$1" _pw_mw="$2" _tb="$3" _tc="$4" _tic="$5"
 	local _now
-	_now=$(date '+%s' 2>/dev/null)
+	_now_epoch; _now="$NOW_EPOCH"
 	case "$_now" in ''|*[!0-9]*) return 0 ;; esac
 	if [ "$V4_HIST_LAST_TS" -gt 0 ] && [ $((_now - V4_HIST_LAST_TS)) -lt 30 ]; then
 		return 0
@@ -1705,17 +1864,8 @@ v4_log_history() {
 
 read_temp() {
 	local tb tc
-	# ★★ v3552：同 emit_json，read_temp 内部已读 board+batt，不再重复 fork。
-	tb=$(read_temp_board)
-	tc=$(read_temp_batt)
-	if [ -n "$tb" ] && [ -n "$tc" ]; then
-		[ "$tb" -lt "$tc" ] && temp="$tb" || temp="$tc"
-	elif [ -n "$tb" ]; then
-		temp="$tb"
-	else
-		temp="$tc"
-	fi
-
+	read_temp_board_v; tb="$BT_VAL"
+	read_temp_batt_v; tc="$BATT_T_VAL"
 	if [ -n "$tb" ] && [ -n "$tc" ]; then
 		[ "$tb" -lt "$tc" ] && echo "$tb" || echo "$tc"
 	elif [ -n "$tb" ]; then
@@ -1726,20 +1876,12 @@ read_temp() {
 }
 
 read_temp_desc() {
-	local tb tc
-	# ★★ v3552：同 emit_json，read_temp 内部已读 board+batt，不再重复 fork。
-	tb=$(read_temp_board)
-	tc=$(read_temp_batt)
-	if [ -n "$tb" ] && [ -n "$tc" ]; then
-		[ "$tb" -lt "$tc" ] && temp="$tb" || temp="$tc"
-	elif [ -n "$tb" ]; then
-		temp="$tb"
-	else
-		temp="$tc"
-	fi
-	printf "Board %s / Batt %s" \
-		"$([ -n "$tb" ] && echo "$(($tb/10)).$(($tb%10))C" || echo "—")" \
-		"$([ -n "$tc" ] && echo "$(($tc/10)).$(($tc%10))C" || echo "—")"
+	local tb tc t1 t2
+	read_temp_board_v; tb="$BT_VAL"
+	read_temp_batt_v; tc="$BATT_T_VAL"
+	if [ -n "$tb" ]; then t1="$(($tb/10)).$(($tb%10))C"; else t1="—"; fi
+	if [ -n "$tc" ]; then t2="$(($tc/10)).$(($tc%10))C"; else t2="—"; fi
+	echo "Board $t1 / Batt $t2"
 }
 
 _tname_of() {
@@ -1750,7 +1892,8 @@ _tname_of() {
 
 			zn=${p#*/thermal/}
 			zn=${zn%%/*}
-			t=$(cat "/sys/class/thermal/$zn/type" 2>/dev/null)
+			t=""
+			[ -r "/sys/class/thermal/$zn/type" ] && read -r t < "/sys/class/thermal/$zn/type" 2>/dev/null
 			[ -n "$t" ] && { echo "$zn($t)"; return; }
 			echo "$zn"
 			;;
@@ -1771,7 +1914,7 @@ read_temp_source() {
 	local f v
 
 	if _board_zone_ensure && [ -n "$BOARD_ZONE_CACHE" ]; then
-		v=$(cat "$BOARD_ZONE_CACHE" 2>/dev/null)
+		v=""; read -r v < "$BOARD_ZONE_CACHE" 2>/dev/null
 		case "$v" in
 			''|*[!0-9-]*) ;;
 			*) [ "$v" -gt 0 ] && { echo "$BOARD_ZONE_CACHE"; return; } ;;
@@ -1782,7 +1925,8 @@ read_temp_source() {
 		/sys/class/power_supply/battery/temp \
 		/sys/class/power_supply/battery/temperature
 	do
-		v=$(cat "$f" 2>/dev/null)
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
 		case "$v" in
 			''|*[!0-9-]*) continue ;;
 		esac
@@ -1793,39 +1937,23 @@ read_temp_source() {
 	echo "(no temperature node readable)"
 }
 
-read_ibat() {
-	local f v a vb_mv=$1 _as_mA _uA _mw
+RI_VAL=""
+read_ibat_v() {
+	local f v a vb_mv="$1" _as_mA _uA _mw
+	RI_VAL=""
 	for f in \
 		/sys/class/power_supply/battery/current_now \
 		/sys/class/power_supply/bms/current_now
 	do
-		v=$(cat "$f" 2>/dev/null)
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
 		case "$v" in
 			''|*[!0-9-]*) continue ;;
 		esac
-		# ---- 单位判据（v3.5.11）----
-		#   旧版原样返回，隐含假设 current_now 一定是 µA。而下游
-		#   IBAT_MIN=300000 是按 µA 定的门槛：报 mA 的机型读到 3000
-		#   永远 < 300000 -> 静默 return 4，模块全程不干预且【无任何日志】
-		#   （用户看到的现象是“装了没反应”）。
-		#   口径与 read_batt_current 统一：把值归一到 µA；负值（放电）
-		#   同样要归一，所以先取绝对值再判。
-		#
-		#   ★★ 但“<100000 就当 mA”这条线在 10000~99999 之间【有歧义】：
-		#   9720 若是 µA = 9.7mA（空闲）；若当 mA 处理就变成 9720000µA
-		#   = 9.72A（看着像在快充）—— 方向完全反了，会让空闲状态被判成
-		#   “正在大电流充电”，直接突破 IBAT_MIN 门禁。判据按可信度排三条：
-		#     1) 绝对上限：任何解释下都不可能超过 IBAT_ABS_MAX（6A，覆盖
-		#        到 6.5A 私有协议机型）。换算后越界 -> 只能是 µA。
-		#     2) 功率交叉验证（需 vbat）：换算后功率须落在 100mW~300000mW。
-		#     3) 两者都证明不了是 mA 时，**默认按 µA**（保守：宁可少干预
-		#        一次，也别在空闲时误判成大电流）。
-		#   ★ 调用方必须【先读 vbat 再读 ibat】，否则第2 条拿不到值。
 		a=$v
 		case "$a" in -*) a=$((-a)) ;; esac
 		if [ "$a" -gt 0 ] && [ "$a" -lt 100000 ]; then
 			_as_mA=$a
-			# 换算后超过绝对上限 -> 只可能是 µA
 			if [ "$_as_mA" -gt $((IBAT_ABS_MAX / 1000)) ]; then
 				_as_mA=0
 			fi
@@ -1835,7 +1963,6 @@ read_ibat() {
 				*)
 					_uA=$((_as_mA * 1000))
 					_mw=$((vb_mv * _uA / 1000000))
-					# 换算后功率离谱 -> 说明这是 µA，不是 mA
 					if [ "$_mw" -ge 100 ] && [ "$_mw" -le 300000 ]; then
 						v=$((v * 1000))
 					fi
@@ -1844,17 +1971,20 @@ read_ibat() {
 			fi
 		fi
 
-		echo "$v"
-		return
+		RI_VAL="$v"
+		return 0
 	done
-	echo ""
+	return 0
+}
+read_ibat() {
+	read_ibat_v "$1"
+	echo "$RI_VAL"
 }
 
-read_batt_current() {
-
-	local vb_mv=$1 f v cand_a mw
-
-	# ---- 候选按优先级排列：越可能是"总电流"的越靠前 ----
+RBC_VAL=""
+read_batt_current_v() {
+	local vb_mv="$1" f v cand_a mw
+	RBC_VAL=""
 	for f in \
 		/sys/class/cms_class/fastchg_current_now \
 		/sys/class/cms_class/masterbq27426_current_now \
@@ -1863,20 +1993,16 @@ read_batt_current() {
 		/sys/class/cms_class/avg_current_now
 	do
 		[ -r "$f" ] || continue
-		v=$(cat "$f" 2>/dev/null)
+		v=""; read -r v < "$f" 2>/dev/null
 		case "$v" in ''|*[!0-9-]*) continue ;; esac
 		cand_a=$v
-
 		case "$cand_a" in -*) cand_a=$((-cand_a)) ;; esac
 		[ "$cand_a" -le 0 ] && continue
 		if [ "$cand_a" -lt 100000 ]; then
-
 			cand_a=$((cand_a * 1000))
 		fi
-
 		if [ -n "$vb_mv" ]; then
 			case "$vb_mv" in ''|*[!0-9]*) ;; *)
-
 				mw=$((vb_mv * cand_a / 1000000))
 				if [ "$mw" -lt 100 ] || [ "$mw" -gt 300000 ]; then
 					continue
@@ -1884,12 +2010,14 @@ read_batt_current() {
 				;;
 			esac
 		fi
-
-		echo "$cand_a"
-		return
+		RBC_VAL="$cand_a"
+		return 0
 	done
-
-	echo ""
+	return 0
+}
+read_batt_current() {
+	read_batt_current_v "$1"
+	echo "$RBC_VAL"
 }
 
 # ★★★ v3572：零 fork 快速探测 ★★★
@@ -2061,15 +2189,16 @@ read_online_fast() {
 	#   release the node and sleep 20s -> 6W<->fast sawtooth.
 	#   Still zero-fork (shell builtin read only).
 	local _u="" _p="" _uv="" _w="" _s=""
-	read -r _u < /sys/class/power_supply/usb/online 2>/dev/null
+	[ -r /sys/class/power_supply/usb/online ] && read -r _u < /sys/class/power_supply/usb/online 2>/dev/null
 	if [ "$_u" = "1" ]; then
 		ONLINE_FAST=1
 		return 0
 	fi
 	# Early plug detect: usb/present=1 with VBUS >= 3.5V (OTG-safe).
-	read -r _p < /sys/class/power_supply/usb/present 2>/dev/null
+	[ -r /sys/class/power_supply/usb/present ] && read -r _p < /sys/class/power_supply/usb/present 2>/dev/null
 	if [ "$_p" = "1" ]; then
-		read -r _uv < /sys/class/power_supply/usb/voltage_now 2>/dev/null
+		# Some kernels (I2404) expose present but no usb/voltage_now node.
+		[ -r /sys/class/power_supply/usb/voltage_now ] && read -r _uv < /sys/class/power_supply/usb/voltage_now 2>/dev/null
 		case "$_uv" in
 			''|*[!0-9]*) ;;
 			*)
@@ -2080,7 +2209,7 @@ read_online_fast() {
 				;;
 		esac
 	fi
-	read -r _w < /sys/class/power_supply/wireless/online 2>/dev/null
+	[ -r /sys/class/power_supply/wireless/online ] && read -r _w < /sys/class/power_supply/wireless/online 2>/dev/null
 	if [ "$_w" = "1" ]; then
 		ONLINE_FAST=1
 		return 0
@@ -2161,11 +2290,19 @@ SAFE_DROP_TOTAL=0
 DROP_SESSION=0
 
 load_safe_table() {
-	local m _pm _pd _mkey
-	m=$(getprop ro.product.vendor.model 2>/dev/null)
-	_pm=$(getprop ro.product.model 2>/dev/null)
-	_pd=$(getprop ro.product.vendor.device 2>/dev/null)
-	[ -n "$_pd" ] || _pd=$(getprop ro.product.device 2>/dev/null)
+	local m="" _pm="" _pd="" _mkey=""
+	# v5.8.12: model props are static; cache them so every getjson poll does
+	# not spawn 3-4 getprop processes.
+	if [ -s "$DEV_CACHE_FILE" ]; then
+		IFS='|' read -r m _pm _pd < "$DEV_CACHE_FILE" 2>/dev/null
+	fi
+	if [ -z "$m$_pm$_pd" ]; then
+		m=$(getprop ro.product.vendor.model 2>/dev/null)
+		_pm=$(getprop ro.product.model 2>/dev/null)
+		_pd=$(getprop ro.product.vendor.device 2>/dev/null)
+		[ -n "$_pd" ] || _pd=$(getprop ro.product.device 2>/dev/null)
+		echo "$m|$_pm|$_pd" > "$DEV_CACHE_FILE" 2>/dev/null
+	fi
 	[ -n "$m" ] || m="$_pm"
 	DEV_MODEL="$m"
 	# v5.8.11: identify the iQOO Z10x variant for diagnostics/UI only.
@@ -2437,6 +2574,7 @@ _vbat_raw() {
 		/sys/class/power_supply/battery/voltage_now \
 		/sys/class/power_supply/bms/voltage_now
 	do
+		[ -r "$f" ] || continue
 		# ★ v3543：read 内建，去 fork。
 		v=""; read -r v < "$f" 2>/dev/null
 		case "$v" in
@@ -2448,12 +2586,14 @@ _vbat_raw() {
 	echo ""
 }
 
-read_cells() {
+CELLS_VAL=1
+read_cells_v() {
 	local vb raw c1 ratio
+	CELLS_VAL=1
 
-	vb=$(read_vbat 2>/dev/null)
-	case "$vb" in ''|*[!0-9]*) echo 1; return 0 ;; esac
-	[ "$vb" -lt 2000 ] && { echo 1; return 0; }
+	read_vbat_v; vb="$RV_VAL"
+	case "$vb" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$vb" -lt 2000 ] && return 0
 
 	c1=""
 	for raw in \
@@ -2461,53 +2601,61 @@ read_cells() {
 		/sys/class/power_supply/battery/voltage_cell1
 	do
 		[ -r "$raw" ] || continue
-		# ★ v3543：read 内建。
 		c1=""; read -r c1 < "$raw" 2>/dev/null
 		case "$c1" in ''|*[!0-9]*) c1="" ; continue ;; esac
-
 		[ "${#c1}" -ge 6 ] && c1=$((c1 / 1000))
 		[ "$c1" -gt 0 ] && break
 		c1=""
 	done
-	[ -n "$c1" ] || { echo 1; return 0; }
+	[ -n "$c1" ] || return 0
 
 	ratio=$((vb * 100 / c1))
-
 	if [ "$ratio" -ge 170 ] && [ "$ratio" -le 230 ]; then
-		echo 2
+		CELLS_VAL=2
 		return 0
 	fi
-
 	if [ "$ratio" -ge 85 ] && [ "$ratio" -le 115 ]; then
-		echo 1
+		CELLS_VAL=1
 		return 0
 	fi
-
-	echo 1
+	CELLS_VAL=1
 	return 0
 }
+read_cells() {
+	read_cells_v
+	echo "$CELLS_VAL"
+}
 
-read_vbat() {
-	local raw ref digits
-	raw=$(_vbat_raw)
-	[ -n "$raw" ] || { echo ""; return; }
+read_vbat_v() {
+	local f v raw digits
+	RV_VAL=""
+	for f in \
+		/sys/class/power_supply/battery/voltage_now \
+		/sys/class/power_supply/bms/voltage_now
+	do
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
+		case "$v" in ''|*[!0-9-]*) continue ;; esac
+		raw="$v"; break
+	done
+	[ -n "$raw" ] || return 0
 	[ "$raw" -lt 0 ] && raw=$((-raw))
-	[ "$raw" -eq 0 ] && { echo ""; return; }
+	[ "$raw" -eq 0 ] && return 0
 
 	# ---- 位数即口径：4 位(1000..9999) 必然是 mV；6~7 位必然是 µV ----
 	digits=${#raw}
 	if [ "$digits" -le 5 ]; then
-
-		echo "$raw"
-		return
+		RV_VAL="$raw"
+	elif [ "$digits" -ge 6 ]; then
+		RV_VAL=$((raw / 1000))
+	else
+		RV_VAL=$((raw / 1000))
 	fi
-	if [ "$digits" -ge 6 ]; then
-
-		echo $((raw / 1000))
-		return
-	fi
-
-	echo $((raw / 1000))
+	return 0
+}
+read_vbat() {
+	read_vbat_v
+	echo "$RV_VAL"
 }
 
 # ★ v3541：分段边界钳制到停止线之内。
@@ -3100,6 +3248,7 @@ batt_guard_cap_for_level() {
 
 batt_guard_reset() {
 	BG_LEVEL=0; BG_CAP=999999; BG_RECOVER_T=0; BG_REARM_T=0; BG_LAST_RELEASE_TS=0
+	BG_RELEASE_TS=0; BG_RELAPSE=0
 	BG_PREV_T=""; BG_PREV_TS=0; BG_RELEASED=0; BG_SPIKE_CNT=0
 	printf '0 999999\n' > "$BATT_GUARD_FILE.tmp" 2>/dev/null && \
 		mv -f "$BATT_GUARD_FILE.tmp" "$BATT_GUARD_FILE" 2>/dev/null
@@ -3114,7 +3263,7 @@ batt_guard_reset() {
 #   temperature allows.
 batt_guard_prime() {
 	local _t="" _lvl="" _cap=""
-	BG_RECOVER_T=0; BG_REARM_T=0; BG_LAST_RELEASE_TS=0; BG_RELEASED=0; BG_SPIKE_CNT=0
+	BG_RECOVER_T=0; BG_REARM_T=0; BG_LAST_RELEASE_TS=0; BG_RELEASE_TS=0; BG_RELAPSE=0; BG_RELEASED=0; BG_SPIKE_CNT=0
 	BG_PREV_T=""; BG_PREV_TS=0
 	BG_LEVEL=0; BG_CAP=999999
 
@@ -3126,7 +3275,7 @@ batt_guard_prime() {
 		esac
 	fi
 
-	_t=$(read_temp_batt)
+	read_temp_batt_v; _t="$BATT_T_VAL"
 	case "$_t" in
 		''|*[!0-9]*)
 			# Sensor unavailable during startup: keep the last persisted
@@ -3139,7 +3288,7 @@ batt_guard_prime() {
 		*)
 			BG_LEVEL=$(batt_guard_level_for_temp "$_t")
 			BG_PREV_T="$_t"
-			BG_PREV_TS=$(date +%s 2>/dev/null)
+			_now_epoch; BG_PREV_TS="$NOW_EPOCH"
 			case "$BG_PREV_TS" in ''|*[!0-9]*) BG_PREV_TS=0 ;; esac
 			;;
 	esac
@@ -3153,9 +3302,11 @@ batt_guard_prime() {
 # Stateful battery guard. Call it directly (not via $(...)) because it updates
 # BG_LEVEL / BG_RECOVER_T; the effective cap is returned in BG_CAP.
 batt_guard_apply() {
-	local t=$1 _now=0 _dt=0 _delta=0 _changed=0 _rec=0 _old=$BG_LEVEL
+	local t=$1 _now=0 _dt=0 _delta=0 _changed=0 _rec=0 _old=$BG_LEVEL _hold=$BATT_GUARD_HOLD
 
 	BG_CAP=999999
+	case "${BG_RELEASE_TS:-0}" in ''|*[!0-9]*) BG_RELEASE_TS=0 ;; esac
+	case "${BG_RELAPSE:-0}" in ''|*[!0-9]*) BG_RELAPSE=0 ;; esac
 	case "$t" in
 		''|*[!0-9]*)
 			# ★ v5.6.6: an unreadable sample must never release an active
@@ -3175,7 +3326,7 @@ batt_guard_apply() {
 	#   previous tier for this round. Two consecutive high readings are accepted
 	#   as real, so a genuine rise is still caught and never dead-locks the
 	#   guard. The legacy board/IC/USB guards never wait on this.
-	_now=$(date +%s 2>/dev/null)
+	_now_epoch; _now="$NOW_EPOCH"
 	case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
 	if [ "$BG_PREV_TS" -gt 0 ] && [ "$_now" -gt 0 ]; then
 		_dt=$((_now - BG_PREV_TS))
@@ -3211,6 +3362,16 @@ batt_guard_apply() {
 		[ "$BG_LEVEL" -lt 2 ] && { BG_LEVEL=2; _changed=1; BG_RECOVER_T=0; }
 	elif [ "$t" -ge "$BATT_GUARD_T1" ]; then
 		[ "$BG_LEVEL" -lt 1 ] && { BG_LEVEL=1; _changed=1; BG_RECOVER_T=0; }
+	fi
+
+	# ★ v5.8.12: rapid re-trigger after a release = thermal relapse.
+	#   Require a deeper cool-down and longer hold before the next release so
+	#   the guard cannot sawtooth 8000 -> 6305 -> 8000 every ~80s.
+	if [ "$_old" -eq 0 ] && [ "$BG_LEVEL" -gt 0 ] && [ "$_now" -gt 0 ] && [ "$BG_RELEASE_TS" -gt 0 ]; then
+		if [ $((_now - BG_RELEASE_TS)) -le "$BATT_GUARD_RELAPSE_WINDOW" ]; then
+			BG_RELAPSE=1
+			log "Battery guard: rapid re-trigger $((_now - BG_RELEASE_TS))s after release; deep cool-down required (<=$(f10s "$BATT_GUARD_DEEP_R1")C for ${BATT_GUARD_HOLD_DEEP}s)"
+		fi
 	fi
 
 	# ---- Slope pre-emption: catch a fast rise just before the next tier ----
@@ -3261,9 +3422,15 @@ batt_guard_apply() {
 			2) _rec=$BATT_GUARD_R2 ;;
 			*) _rec=$BATT_GUARD_R1 ;;
 		esac
+		# v5.8.12: after a relapse, hold the single tier until the pack cools
+		# substantially deeper than the normal 44.0C release floor.
+		if [ "$BG_LEVEL" -eq 1 ] && [ "$BG_RELAPSE" = "1" ]; then
+			_rec=$BATT_GUARD_DEEP_R1
+			_hold=$BATT_GUARD_HOLD_DEEP
+		fi
 		if [ "$BG_RECOVER_T" -eq 0 ]; then
 			if [ "$t" -le "$_rec" ]; then
-				[ "$_now" -le 0 ] && _now=$(date +%s 2>/dev/null)
+				if [ "$_now" -le 0 ]; then _now_epoch; _now="$NOW_EPOCH"; fi
 				case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
 				BG_RECOVER_T="$_now"
 				# ★ v5.6.6: once the cool-down timer starts, allow 0.2C of
@@ -3277,10 +3444,14 @@ batt_guard_apply() {
 			BG_RECOVER_T=0; BG_REARM_T=0
 		fi
 		if [ "$BG_RECOVER_T" -gt 0 ] && [ "$_now" -gt 0 ] && \
-		   [ $((_now - BG_RECOVER_T)) -ge "$BATT_GUARD_HOLD" ]; then
+		   [ $((_now - BG_RECOVER_T)) -ge "$_hold" ]; then
 			BG_LEVEL=$((BG_LEVEL - 1))
 			BG_RECOVER_T=0; BG_REARM_T=0
 			_changed=1
+			if [ "$BG_LEVEL" -eq 0 ]; then
+				BG_RELEASE_TS=$_now
+				BG_RELAPSE=0
+			fi
 		fi
 	else
 		BG_RECOVER_T=0; BG_REARM_T=0
@@ -3417,7 +3588,15 @@ apply_defaults() {
 #     VOTE_IBAT 还是初值。直接读文件才拿得到用户真实设置。
 	_I=""
 	if [ -f "$PROFILE_FILE" ]; then
-		_I=$(sed -n 's/^VOTE_IBAT=\([0-9][0-9]*\)$/\1/p' "$PROFILE_FILE" 2>/dev/null | head -n 1)
+		local _ad_k _ad_v
+		while IFS='=' read -r _ad_k _ad_v; do
+			[ "$_ad_k" = "VOTE_IBAT" ] || continue
+			case "$_ad_v" in
+				''|*[!0-9]*) ;;
+				*) _I="$_ad_v" ;;
+			esac
+			break
+		done < "$PROFILE_FILE" 2>/dev/null
 	fi
 	case "$_I" in ''|*[!0-9]*) _I="$IBAT_DEFAULT" ;; esac
 	case "$_I" in ''|*[!0-9]*) _I=8000 ;; esac
@@ -3520,7 +3699,8 @@ load_profile() {
 	fi
 
 	local _cap
-	_cap=$(cal_max)
+	cal_max_v
+	_cap="$CAL_MAX_VAL"
 	while IFS='=' read -r k v; do
 
 		case "$k" in
@@ -4144,8 +4324,8 @@ vot_calc() {
 			fi
 			;;
 	esac
-	t=$(read_temp_board)
-	[ -n "$t" ] || t=$(read_temp_batt)
+	read_temp_board_v; t="$BT_VAL"
+	if [ -z "$t" ]; then read_temp_batt_v; t="$BATT_T_VAL"; fi
 	case "$t" in
 		''|*[!0-9-]*)
 			cap=$(( _base * VOTE_PCT3 / 100 ))
@@ -4423,7 +4603,10 @@ beat() {
 }
 
 daemon_running() {
-	[ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+	local _p=""
+	[ -f "$PIDFILE" ] && read -r _p < "$PIDFILE" 2>/dev/null
+	case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+	kill -0 "$_p" 2>/dev/null
 }
 
 # ------------------------------------------------------------
@@ -4829,8 +5012,9 @@ do_once() {
 	soc="$PF_SOC"
 
 	# ★★ v3552：同 emit_json，read_temp 内部已读 board+batt，不再重复 fork。
-	tb=$(read_temp_board)
-	tc=$(read_temp_batt)
+	# v5.8.12: use the no-subshell variants on the hot daemon path too.
+	read_temp_board_v; tb="$BT_VAL"
+	read_temp_batt_v; tc="$BATT_T_VAL"
 	if [ -n "$tb" ] && [ -n "$tc" ]; then
 		[ "$tb" -lt "$tc" ] && temp="$tb" || temp="$tc"
 	elif [ -n "$tb" ]; then
@@ -4842,8 +5026,8 @@ do_once() {
 	# ★ v3.5.11：先读 vbat 再读 ibat。
 	#   read_ibat 用 vbat 做功率交叉验证来消解"µA 还是 mA"的歧义
 	#   （否则 9720µA 这种空闲读数会被当成 9.72A，见函数内注释）。
-	vbat=$(read_vbat)
-	ibat=$(read_ibat "$vbat")
+	read_vbat_v; vbat="$RV_VAL"
+	read_ibat_v "$vbat"; ibat="$RI_VAL"
 	# ★★ v3573-fix：恢复原版语义 ★★
 	#   这里原来是 online=1（硬编码），很危险：
 	#   原版 online 可能是 ""（读不到），下面 "if [ "$online" != "1" ]"
@@ -4872,7 +5056,7 @@ do_once() {
 	fi
 
 	local _pw
-	_pw=$(read_input_power)
+	read_input_power_v; _pw="$RIP_VAL"
 	if [ -n "$_pw" ]; then
 		set -- $_pw
 		[ "$#" -ge 3 ] && ST_PWR="$3"
@@ -4997,25 +5181,28 @@ do_once() {
 	elif [ -f "$COOL_STATE" ]; then
 		cool_mode_restore
 	fi
-	_v3_scr=$(read_screen_on)
+	read_screen_on_v; _v3_scr="$R_SCR"
 	[ "$_v3_scr" = "0" ] && v51_quiet_bg_heat
-	_v3_call=$(read_calling_state)
+	read_calling_state_v; _v3_call="$R_CALL"
 	local _adapter_class
-	_adapter_class=$(v3_adapter_class)
+	v3_adapter_class_v; _adapter_class="$V3_ADP_CLASS"
 	if [ "$_adapter_class" != "$ADAPTER_ACTIVE_CLASS" ]; then
 		ADAPTER_ACTIVE_CLASS="$_adapter_class"
 		ADAPTER_LEARNED_CAP=0
-		[ "$_adapter_class" != "unknown" ] && ADAPTER_LEARNED_CAP=$(v3_adapter_learn_get "$_adapter_class")
+		if [ "$_adapter_class" != "unknown" ]; then
+			v3_adapter_learn_get_v "$_adapter_class"
+			ADAPTER_LEARNED_CAP="$V3_ADP_LEARN"
+		fi
 		ADAPTER_STABLE_SINCE=0; ADAPTER_PROBE_CAP=0; ADAPTER_PROBE_SINCE=0; ADAPTER_PROBE_START_IBUS=0; ADAPTER_PROBE_START_IBAT=0; ADAPTER_PROBE_STABLE_COUNT=0; ADAPTER_PROBE_SAMPLE_OK=0; UPSHIFT_FROM_MA=0; UPSHIFT_STABLE_COUNT=0; UPSHIFT_START_IBUS=0; UPSHIFT_START_IBAT=0; LAST_STABLE_REQUEST=0
 		INPUT_FILTER_COUNT=0; VBUS_HIST_1=0; VBUS_HIST_2=0; VBUS_FILTERED=0; IBUS_HIST_1=0; IBUS_HIST_2=0; IBUS_FILTERED=0
 	fi
-	_tic=$(read_temp_chg_ic)
-	_tsh=$(read_temp_shell)
-	_tusb=$(read_temp_usb)
+	read_temp_chg_ic_v; _tic="$R_TIC"
+	read_temp_shell_v; _tsh="$R_TSH"
+	read_temp_usb_v; _tusb="$R_TUSB"
 
 	# Track session peak wattage & cable/port health warning
 	local _pw_in="" _vbus_mv=0 _ibus_ma=0 _pw_source="" _ibat_ma=0
-	_pw_in=$(read_input_power 2>/dev/null)
+	read_input_power_v; _pw_in="$RIP_VAL"
 	if [ -n "$_pw_in" ]; then
 		set -- $_pw_in
 		_pw_source=${4:-}
@@ -5055,6 +5242,26 @@ do_once() {
 	# Log rolling 30s session sample for live WebUI chart
 	v4_log_history "$soc" "${3:-0}" "$tb" "$tc" "$_tic"
 
+	# ★ v5.8.12: evaluate the battery guard before Auto mode selection so the
+	#   mode and guard share one state machine. Previously Auto released on a
+	#   single raw <=44.0C sample while the guard held L1 for its 40s/deep
+	#   cool-down, producing mode/reason mismatches and extra 8000<->6305 flaps.
+	if [ -n "$tc" ]; then
+		# ★ v5.6.2: feed the guard the median-filtered pack temperature when
+		# available. The raw sensor occasionally emits a single wild sample
+		# (observed 33.1C -> 44.2C in 4s), and the guard used to trust it and
+		# cliff-dive to the emergency tier. The legacy state machine already
+		# uses the 3-sample median, so using the same value here keeps both
+		# ladders consistent and immune to one bad read.
+		batt_guard_apply "${ST_TC_MED:-$tc}"
+	else
+		# Sensor read failed this round: keep the previous guard tier and cap.
+		# Releasing here would let a momentary sensor dropout jump back to
+		# 7600/8000mA while the pack is still hot. Legacy battery/board guards
+		# continue to run independently.
+		BG_RELEASED=0
+	fi
+
 	# v5.8.5: Auto is battery-first. Shell/board/charger-IC temps and thermal
 	# trend no longer select Cool Cruise or tighten voter tiers while the pack
 	# is cool; board/IC guards remain independent emergency backstops.
@@ -5063,7 +5270,7 @@ do_once() {
 	# limit (limit 90% -> fast to 80%, limit 100% -> fast to 90%); Cool Cruise
 	# (6305mA) in the final 10% or when the pack reaches the 44.5C guard.
 	local _auto_sprint=0 _fast_end_soc=""
-	_fast_end_soc=$(auto_fast_end_soc)
+	auto_fast_end_soc_v; _fast_end_soc="$AUTO_FAST_END_SOC"
 	if [ "$_v3_sprint" = "1" ]; then
 		V3_EFF_MODE="sprint"
 		HYST_AUTO_BAL=0
@@ -5079,21 +5286,17 @@ do_once() {
 		# remain independent emergency backstops and never flip Auto early.
 		local _cool_cruise=0
 		[ "$soc" -ge "$_fast_end_soc" ] && _cool_cruise=1
-		[ -n "$tc" ] && [ "$tc" -ge "$BATT_GUARD_T1" ] && _cool_cruise=1
+		[ "$BG_LEVEL" -gt 0 ] && _cool_cruise=1
 		if [ "$_cool_cruise" = "1" ]; then
 			HYST_AUTO_BAL=1
 		elif [ "$HYST_AUTO_BAL" = "1" ]; then
-			local _sprint_ok=1
-			[ "$soc" -ge "$_fast_end_soc" ] && _sprint_ok=0
-			# Battery-only release: leave Cool Cruise once the pack is at or
-			# below the battery-guard release floor (44.0C). Unreadable pack
-			# temperature holds the current mode; board/shell/IC can no longer
-			# pin Auto in Cool Cruise after the pack has cooled.
-			case "$tc" in
-				''|*[!0-9]*) _sprint_ok=0 ;;
-				*) [ "$tc" -gt "$BATT_GUARD_R1" ] && _sprint_ok=0 ;;
-			esac
-			if [ "$_sprint_ok" = "1" ]; then HYST_AUTO_BAL=0; TREND_CRUISE=0; TREND_RISE_STREAK=0; fi
+			# ★ v5.8.12: leave Cool Cruise only after the battery guard has
+			# released on its own 40s/deep cool-down hold (BG_LEVEL=0), and
+			# only when the SOC is still below the final-10% band. Board,
+			# shell and charger-IC no longer influence this decision.
+			if [ "$BG_LEVEL" -eq 0 ] && [ "$soc" -lt "$_fast_end_soc" ]; then
+				HYST_AUTO_BAL=0; TREND_CRUISE=0; TREND_RISE_STREAK=0
+			fi
 		fi
 		if [ "$HYST_AUTO_BAL" = "1" ]; then
 			V3_EFF_MODE="auto_bal"
@@ -5115,7 +5318,7 @@ do_once() {
 		auto_bal)
 			_mode_reason="thermal_hysteresis"
 			[ "$soc" -ge "$_fast_end_soc" ] && _mode_reason="soc_90_plus"
-			[ -n "$tc" ] && [ "$tc" -ge "$BATT_GUARD_T1" ] && _mode_reason="battery_warm"
+			[ "$BG_LEVEL" -gt 0 ] && _mode_reason="battery_warm"
 			;;
 		auto_sprint) _mode_reason="cool_below_90" ;;
 		aggressive) _mode_reason="profile_aggressive" ;;
@@ -5164,7 +5367,7 @@ do_once() {
 	[ "$VBUS_SAG_EVENT" = "1" ] && _protocol_ok=0
 	if [ "$_protocol_ok" = "0" ]; then
 		local _fail_now _cooldown
-		_fail_now=$(date +%s 2>/dev/null); case "$_fail_now" in ''|*[!0-9]*) _fail_now=0 ;; esac
+		_now_epoch; _fail_now="$NOW_EPOCH"; case "$_fail_now" in ''|*[!0-9]*) _fail_now=0 ;; esac
 		if [ "$RECOVERY_FAULT_OPEN" != "1" ]; then
 			if [ "$VBUS_SAG_EVENT" = "1" ]; then RECOVERY_LAST_CAUSE="vbus_sag"; else RECOVERY_LAST_CAUSE="protocol_loss"; fi
 			[ "$RECOVERY_FAILURES" -lt 4 ] && RECOVERY_FAILURES=$((RECOVERY_FAILURES + 1))
@@ -5197,7 +5400,7 @@ do_once() {
 	# A transient negotiation recovery therefore waits instead of immediately retrying high current.
 	[ "$PROTO_READY_STREAK" -lt 3 ] && PROTO_READY_STREAK=$((PROTO_READY_STREAK + 1))
 	local _learn_now
-	_learn_now=$(date +%s 2>/dev/null)
+	_now_epoch; _learn_now="$NOW_EPOCH"
 	case "$_learn_now" in ''|*[!0-9]*) _learn_now=0 ;; esac
 	if [ "$PROTO_READY_STREAK" -ge 3 ] && [ "$_learn_now" -gt 0 ]; then
 		[ "$ADAPTER_STABLE_SINCE" -eq 0 ] && ADAPTER_STABLE_SINCE="$_learn_now"
@@ -5383,21 +5586,6 @@ do_once() {
 	#   safe ceiling, so no other policy can push the request back up. It only
 	#   ever lowers cur_set. The guard keeps charging (trickle at worst), cools
 	#   the pack, then releases one tier at a time with hysteresis.
-	if [ -n "$tc" ]; then
-		# ★ v5.6.2: feed the guard the median-filtered pack temperature when
-		# available. The raw sensor occasionally emits a single wild sample
-		# (observed 33.1C -> 44.2C in 4s), and the guard used to trust it and
-		# cliff-dive to the emergency tier. The legacy state machine already
-		# uses the 3-sample median, so using the same value here keeps both
-		# ladders consistent and immune to one bad read.
-		batt_guard_apply "${ST_TC_MED:-$tc}"
-	else
-		# Sensor read failed this round: keep the previous guard tier and cap.
-		# Releasing here would let a momentary sensor dropout jump back to
-		# 7600/8000mA while the pack is still hot. Legacy battery/board guards
-		# continue to run independently.
-		BG_RELEASED=0
-	fi
 	if [ "$BG_LEVEL" -gt 0 ] && [ "$cur_set" -gt "$BG_CAP" ]; then
 		cur_set="$BG_CAP"
 		ST_CAP="Battery guard L${BG_LEVEL} (${BG_CAP}mA)"
@@ -5572,10 +5760,11 @@ write_node() {
 	return 1
 }
 
-read_input_power() {
+RIP_VAL=""
+read_input_power_v() {
 	# ---- 第 1 优先：输入侧 vbus × ibus ----
-
-	local v a vc ac vunit aunit
+	local v a vc ac vunit aunit vv aa
+	RIP_VAL=""
 	v=""; a=""
 	for vc in \
 		/sys/class/cms_class/chg_voltage \
@@ -5585,7 +5774,7 @@ read_input_power() {
 		/sys/class/power_supply/usb/voltage_max
 	do
 		[ -r "$vc" ] || continue
-		vv=$(cat "$vc" 2>/dev/null)
+		vv=""; read -r vv < "$vc" 2>/dev/null
 		case "$vv" in ''|*[!0-9]*) continue ;; esac
 
 		vunit="mv"
@@ -5606,7 +5795,7 @@ read_input_power() {
 			/sys/class/power_supply/usb/input_current_now
 		do
 			[ -r "$ac" ] || continue
-			aa=$(cat "$ac" 2>/dev/null)
+			aa=""; read -r aa < "$ac" 2>/dev/null
 			case "$aa" in ''|*[!0-9-]*) continue ;; esac
 			[ "$aa" -lt 0 ] && aa=$((-aa))
 
@@ -5627,7 +5816,6 @@ read_input_power() {
 		break
 	done
 	if [ -n "$v" ] && [ -n "$a" ]; then
-
 		if [ "$v" -lt 3000 ] || [ "$v" -gt 20000 ] || \
 		   [ "$a" -lt 100 ]  || [ "$a" -gt 15000 ]; then
 			v=""; a=""
@@ -5636,30 +5824,32 @@ read_input_power() {
 	if [ -n "$v" ] && [ -n "$a" ]; then
 		local mw=$((v * a / 1000))
 		if [ "$mw" -gt 0 ] && [ "$mw" -le 300000 ]; then
-			echo "$v $a $mw in"
-			return
+			RIP_VAL="$v $a $mw in"
+			return 0
 		fi
 	fi
 
-	local vb_mv ib_ua ib_ma
-	vb_mv=$(read_vbat)
-	ib_ua=$(read_batt_current "$vb_mv")
-	case "$vb_mv" in ''|*[!0-9]*) echo ""; return ;; esac
-	case "$ib_ua" in ''|*[!0-9-]*) echo ""; return ;; esac
-
+	local vb_mv ib_ua ib_ma mw2
+	read_vbat_v; vb_mv="$RV_VAL"
+	read_batt_current_v "$vb_mv"; ib_ua="$RBC_VAL"
+	case "$vb_mv" in ''|*[!0-9]*) return 0 ;; esac
+	case "$ib_ua" in ''|*[!0-9-]*) return 0 ;; esac
 	[ "$ib_ua" -lt 0 ] && ib_ua=$((-ib_ua))
 	ib_ma=$((ib_ua / 1000))
 	if [ "$vb_mv" -eq 0 ] || [ "$ib_ma" -eq 0 ]; then
-		echo "$vb_mv $ib_ma 0 bat"
-		return
+		RIP_VAL="$vb_mv $ib_ma 0 bat"
+		return 0
 	fi
-
-	local mw=$((vb_mv * ib_ma / 1000))
-	if [ "$mw" -le 0 ] || [ "$mw" -gt 300000 ]; then
-		echo ""
-		return
+	mw2=$((vb_mv * ib_ma / 1000))
+	if [ "$mw2" -le 0 ] || [ "$mw2" -gt 300000 ]; then
+		return 0
 	fi
-	echo "$vb_mv $ib_ma $mw bat"
+	RIP_VAL="$vb_mv $ib_ma $mw2 bat"
+	return 0
+}
+read_input_power() {
+	read_input_power_v
+	echo "$RIP_VAL"
 }
 
 SESSION_FILE="/data/adb/i2404_charge_boost.session"
@@ -5840,19 +6030,65 @@ dt_u32_at() {
 #   必须保证【赋值先于函数调用执行】。放这里即整个脚本靠前位置，
 #   后续 dt_ensure / dt_cache_load 都复用它，不再重复定义。
 DT_CACHE_FILE="/data/adb/i2404_charge_boost.dtcache"
+# v5.8.12: cache the derived aging stage together with the cycle count that
+# produced it. getjson runs in a fresh process, so an in-process-only cache
+# still re-ran find + cycle_count + 8 od|awk DT reads every poll.
+AGING_CACHE_FILE="/data/adb/i2404_charge_boost.aging"
+AGING_CYCLE_VAL=""
+AGING_STAGE_VAL=""
 
-read_aging_stage() {
-	local v f stage="" cyc derived
+read_aging_cycle_v() {
+	local f v
+	AGING_CYCLE_VAL=""
+	for f in \
+		/sys/class/power_supply/battery/cycle_count \
+		/sys/class/cms_class/battery_health_cyclecount \
+		/sys/class/power_supply/bms/cycle_count
+	do
+		[ -r "$f" ] || continue
+		v=""; read -r v < "$f" 2>/dev/null
+		case "$v" in ''|*[!0-9]*) continue ;; esac
+		AGING_CYCLE_VAL="$v"
+		return 0
+	done
+	return 1
+}
 
-	# ★ v3534：进程内结果缓存。
-	#   【问题】本函数被 dt_ensure() / dt_probe() 反复调用，而它内部有
-	#   一句 `find /sys -name aging_stage` —— 实测单次 4495 ms（要遍历
-	#   整个 /sys 树，本机有 83 个 thermal_zone + 数百个 power_supply 节点）。
-	#   emit_json() 每次至少触发一次 dt_ensure → read_aging_stage，
-	#   于是 getjson 即使 DT 表已缓存仍要 5~7 秒。
-	#   老化档在一次充电会话里不会变（它由电池循环数决定），
-	#   所以进程内缓存、甚至跨进程都是安全的。
-	[ -n "$AGING_STAGE_CACHE" ] && { echo "$AGING_STAGE_CACHE"; return 0; }
+read_aging_cycle() {
+	if read_aging_cycle_v; then
+		echo "$AGING_CYCLE_VAL"
+		return 0
+	fi
+	echo ""
+	return 1
+}
+
+read_aging_stage_v() {
+	local v f stage="" cyc="" derived="" _ac_cyc="" _ac_stage="" _k="" _v=""
+
+	AGING_STAGE_VAL=""
+	if [ -n "$AGING_STAGE_CACHE" ]; then
+		AGING_STAGE_VAL="$AGING_STAGE_CACHE"
+		return 0
+	fi
+
+	read_aging_cycle_v
+	cyc="$AGING_CYCLE_VAL"
+
+	# Cross-process cache: valid while the battery cycle count is unchanged.
+	if [ -n "$cyc" ] && [ -f "$AGING_CACHE_FILE" ]; then
+		read -r _ac_cyc _ac_stage < "$AGING_CACHE_FILE" 2>/dev/null
+		case "$_ac_cyc:$_ac_stage" in
+			*[!0-9:]*|:*|*:) ;;
+			*)
+				if [ "$_ac_cyc" = "$cyc" ] && [ "$_ac_stage" -ge 0 ] && [ "$_ac_stage" -le 10 ]; then
+					AGING_STAGE_CACHE="$_ac_stage"
+					AGING_STAGE_VAL="$_ac_stage"
+					return 0
+				fi
+				;;
+		esac
+	fi
 
 	for f in \
 		/sys/class/vfcs_class/aging_stage \
@@ -5861,73 +6097,73 @@ read_aging_stage() {
 		/sys/class/power_supply/bms/aging_stage
 	do
 		[ -r "$f" ] || continue
-		v=$(cat "$f" 2>/dev/null)
+		v=""; read -r v < "$f" 2>/dev/null
 		case "$v" in ''|*[!0-9]*) continue ;; esac
 		[ "$v" -lt 0 ] && continue
 		[ "$v" -gt 10 ] && continue
 
 		if [ "$v" -gt 0 ]; then
 			AGING_STAGE_CACHE="$v"
-			echo "$v"; return 0
+			AGING_STAGE_VAL="$v"
+			[ -n "$cyc" ] && echo "$cyc $v" > "$AGING_CACHE_FILE" 2>/dev/null
+			return 0
 		fi
 
 		[ -z "$stage" ] && stage="0"
 	done
 
-	# ★ v3534：DT 缓存里已经有上次探测到的老化档，直接复用。
-	#   比全盘 find 快 4000 倍，且语义等价（同一块电池循环数不变）。
+	# DT cache may already hold a non-zero stage from an earlier probe.
 	if [ -n "$DT_CACHE_FILE" ] && [ -f "$DT_CACHE_FILE" ]; then
-		local _sc
-		_sc=$(sed -n 's/^stage=//p' "$DT_CACHE_FILE" 2>/dev/null | head -n1)
-		case "$_sc" in
-			''|*[!0-9]*) ;;
-			*)
-				if [ "$_sc" -gt 0 ] && [ "$_sc" -le 10 ]; then
-					AGING_STAGE_CACHE="$_sc"
-					echo "$_sc"; return 0
+		while IFS='=' read -r _k _v; do
+			[ "$_k" = "stage" ] || continue
+			case "$_v" in ''|*[!0-9]*) ;; *)
+				if [ "$_v" -gt 0 ] && [ "$_v" -le 10 ]; then
+					AGING_STAGE_CACHE="$_v"
+					AGING_STAGE_VAL="$_v"
+					[ -n "$cyc" ] && echo "$cyc $_v" > "$AGING_CACHE_FILE" 2>/dev/null
+					return 0
 				fi
 				;;
-		esac
+			esac
+			break
+		done < "$DT_CACHE_FILE" 2>/dev/null
 	fi
 
 	# ---- ② 定向搜索（只在上面没拿到非 0 值时跑一次）----
-	#   ★ v3534：原实现是 `find /sys -name aging_stage` —— 遍历整棵树，
-	#   实测 4495 ms。改成只在 power_supply / class 这两个确实会出现
-	#   该节点的子树里搜，并限制深度。范围仍覆盖全部已知布局，
-	#   但代价从 4.5 秒降到几十毫秒。
 	if [ -z "$stage" ] || [ "$stage" = "0" ]; then
-		f=$(find /sys/class/power_supply /sys/class/cms_class /sys/class/vfcs_class \
-			-maxdepth 2 -name aging_stage -type f 2>/dev/null | head -n 1)
-		if [ -n "$f" ] && [ -r "$f" ]; then
-			v=$(cat "$f" 2>/dev/null)
-			case "$v" in
-				''|*[!0-9]*) ;;
-				*)
-					[ "$v" -le 10 ] && [ "$v" -ge 0 ] && {
-						if [ "$v" -gt 0 ]; then
-							AGING_STAGE_CACHE="$v"
-							echo "$v"; return 0
-						fi
-						stage="0"
-					}
-					;;
-			esac
-		fi
+		f=""
+		for f in \
+			/sys/class/power_supply/*/aging_stage \
+			/sys/class/cms_class/aging_stage \
+			/sys/class/vfcs_class/aging_stage
+		do
+			[ -r "$f" ] || continue
+			v=""; read -r v < "$f" 2>/dev/null
+			case "$v" in ''|*[!0-9]*) continue ;; esac
+			[ "$v" -le 10 ] || continue
+			if [ "$v" -gt 0 ]; then
+				AGING_STAGE_CACHE="$v"
+				AGING_STAGE_VAL="$v"
+				[ -n "$cyc" ] && echo "$cyc $v" > "$AGING_CACHE_FILE" 2>/dev/null
+				return 0
+			fi
+			stage="0"
+		done
 	fi
 
 	if [ -z "$stage" ] || [ "$stage" = "0" ]; then
-		cyc=$(read_aging_cycle 2>/dev/null)
-		case "$cyc" in ''|*[!0-9]*) cyc="" ;; esac
 		if [ -n "$cyc" ]; then
-			derived=$(dt_aging_stage_by_cycle "$cyc" 2>/dev/null)
+			dt_aging_stage_by_cycle_v "$cyc"
+			derived="$AGING_STAGE_RESULT"
 			case "$derived" in ''|*[!0-9]*) derived="" ;; esac
 			if [ -n "$derived" ]; then
-
 				if [ $((DT_LOG_DONE & 128)) -eq 0 ]; then
 					DT_LOG_DONE=$((DT_LOG_DONE | 128))
 					log "Aging stage: node reads 0 (unreliable); DT lookup cycle=$cyc -> stage $derived"
 				fi
-				echo "$derived"
+				AGING_STAGE_CACHE="$derived"
+				AGING_STAGE_VAL="$derived"
+				echo "$cyc $derived" > "$AGING_CACHE_FILE" 2>/dev/null
 				return 0
 			fi
 
@@ -5939,25 +6175,16 @@ read_aging_stage() {
 	fi
 
 	# ---- ④ 都拿不到，或确实就是 0 档 ----
-	[ -n "$stage" ] && { echo "$stage"; return 0; }
-	echo 0
+	[ -z "$stage" ] && stage="0"
+	AGING_STAGE_CACHE="$stage"
+	AGING_STAGE_VAL="$stage"
+	[ -n "$cyc" ] && echo "$cyc $stage" > "$AGING_CACHE_FILE" 2>/dev/null
 	return 0
 }
 
-read_aging_cycle() {
-	local f v
-	for f in \
-		/sys/class/power_supply/battery/cycle_count \
-		/sys/class/cms_class/battery_health_cyclecount \
-		/sys/class/power_supply/bms/cycle_count
-	do
-		[ -r "$f" ] || continue
-		v=$(cat "$f" 2>/dev/null)
-		case "$v" in ''|*[!0-9]*) continue ;; esac
-		echo "$v"; return 0
-	done
-	echo ""
-	return 1
+read_aging_stage() {
+	read_aging_stage_v
+	echo "$AGING_STAGE_VAL"
 }
 
 dt_candidate_dirs() {
@@ -5973,9 +6200,14 @@ AGING_STAGE_TABLE=""
 AGING_STAGE_CACHE=""
 
 dt_aging_boundaries() {
-	[ -n "$AGING_STAGE_TABLE" ] && { echo "$AGING_STAGE_TABLE"; return 0; }
-	local dir n f sz cnt i v acc=""
-	for dir in $(dt_candidate_dirs); do
+	dt_aging_boundaries_v
+	[ -n "$AGING_STAGE_TABLE" ] && echo "$AGING_STAGE_TABLE"
+}
+dt_aging_boundaries_v() {
+	[ -n "$AGING_STAGE_TABLE" ] && return 0
+	local dir n f sz cnt acc="" _cand
+	_cand="/sys/firmware/devicetree/base/vfcs_cms /sys/firmware/devicetree/base/soc/qcom,pmic_glink/cms_v5/single_charger_board /sys/firmware/devicetree/base/soc/qcom,pmic_glink/cms_v5"
+	for dir in $_cand; do
 		for n in \
 			"vivo,bat-aging-cycle-range" \
 			"vivo,batt-aging-cycle-range"
@@ -5985,34 +6217,40 @@ dt_aging_boundaries() {
 			sz=$(wc -c < "$f" 2>/dev/null)
 			case "$sz" in ''|*[!0-9]*) continue ;; esac
 			cnt=$((sz / 4))
-
 			[ "$cnt" -lt 2 ] && continue
-			acc=""
-			i=0
-			while [ "$i" -lt "$cnt" ]; do
-				v=$(dt_u32_at "$f" "$i")
-				i=$((i + 1))
-				case "$v" in ''|*[!0-9]*) continue ;; esac
-				acc="$acc $v"
-			done
-
+			# v5.8.12: decode all big-endian u32 boundaries in one od|awk pass
+			# instead of forking od+awk once per word (8 words = 16 processes).
+			acc=$(od -An -tu1 -v "$f" 2>/dev/null | awk -v cnt="$cnt" '
+				{ for (i = 1; i <= NF; i++) b[++c] = $i }
+				END {
+					lim = cnt
+					if (c < cnt * 4) lim = int(c / 4)
+					for (j = 0; j < lim; j++) {
+						p = j * 4 + 1
+						if (j) printf " "
+						printf "%d", b[p]*16777216 + b[p+1]*65536 + b[p+2]*256 + b[p+3]
+					}
+					printf "\n"
+				}')
 			acc=${acc# }
 			[ -n "$acc" ] || continue
 			AGING_STAGE_TABLE="$acc"
-			echo "$acc"
 			return 0
 		done
 	done
-	echo ""
+	AGING_STAGE_TABLE=""
 	return 1
 }
 
-dt_aging_stage_by_cycle() {
+AGING_STAGE_RESULT=""
+dt_aging_stage_by_cycle_v() {
 	local cyc="$1" tbl r k i n last
-	case "$cyc" in ''|*[!0-9]*) echo ""; return 1 ;; esac
+	AGING_STAGE_RESULT=""
+	case "$cyc" in ''|*[!0-9]*) return 1 ;; esac
 
-	tbl=$(dt_aging_boundaries 2>/dev/null)
-	[ -n "$tbl" ] || { echo ""; return 1; }
+	dt_aging_boundaries_v
+	tbl="$AGING_STAGE_TABLE"
+	[ -n "$tbl" ] || return 1
 
 	k=""; i=0; last=""
 	for r in $tbl; do
@@ -6021,14 +6259,19 @@ dt_aging_stage_by_cycle() {
 		if [ -z "$k" ] && [ "$cyc" -lt "$r" ]; then k=$i; fi
 		i=$((i + 1))
 	done
-	[ -z "$last" ] && { echo ""; return 1; }
+	[ -z "$last" ] && return 1
 
-	[ -z "$k" ] && { echo 11; return 0; }
+	if [ -z "$k" ]; then AGING_STAGE_RESULT=11; return 0; fi
 
 	n=$k
 	[ "$n" -lt 0 ] && n=0
 	[ "$n" -gt 11 ] && n=11
-	echo "$n"
+	AGING_STAGE_RESULT="$n"
+	return 0
+}
+dt_aging_stage_by_cycle() {
+	dt_aging_stage_by_cycle_v "$1" || { echo ""; return 1; }
+	echo "$AGING_STAGE_RESULT"
 	return 0
 }
 
@@ -6507,30 +6750,51 @@ dt_load_table() {
 }
 
 DT_CUR_MAX_HIT=""
-dt_cur_max() {
+DT_CUR_MAX_VAL=""
+DT_U32_VAL=""
+dt_u32_at_v() {
+	local f=$1 idx=$2
+	DT_U32_VAL=""
+	[ -r "$f" ] || return 1
+	DT_U32_VAL=$(od -An -tu1 -v "$f" 2>/dev/null | awk -v n="$idx" '
+		{
+			for (i = 1; i <= NF; i++) b[++c] = $i
+		}
+		END {
+			p = n * 4 + 1
+			if (c < p + 3) { print ""; exit }
+			printf "%d\n", b[p]*16777216 + b[p+1]*65536 + b[p+2]*256 + b[p+3]
+		}
+	')
+	case "$DT_U32_VAL" in ''|*[!0-9]*) DT_U32_VAL=""; return 1 ;; esac
+	return 0
+}
+dt_cur_max_v() {
 	local p v
+	DT_CUR_MAX_VAL=""
 
 	if [ -n "$DT_CUR_MAX_HIT" ]; then
 		if [ -r "$DT_CUR_MAX_HIT" ]; then
-			v=$(dt_u32_at "$DT_CUR_MAX_HIT" 0)
-			case "$v" in ''|*[!0-9]*) ;; *) echo "$v"; return ;; esac
+			dt_u32_at_v "$DT_CUR_MAX_HIT" 0 && v="$DT_U32_VAL"
+			case "$v" in ''|*[!0-9]*) ;; *) DT_CUR_MAX_VAL="$v"; return 0 ;; esac
 		fi
-
 		DT_CUR_MAX_HIT=""
 	fi
 
 	for p in $DT_CUR_MAX_NODES; do
 		[ -r "$p" ] || continue
-		v=$(dt_u32_at "$p" 0)
-		case "$v" in
-			''|*[!0-9]*) continue ;;
-		esac
+		dt_u32_at_v "$p" 0 || continue
+		v="$DT_U32_VAL"
 		[ "$v" -le 0 ] && continue
 		DT_CUR_MAX_HIT="$p"
-		echo "$v"
-		return
+		DT_CUR_MAX_VAL="$v"
+		return 0
 	done
-	echo ""
+	return 0
+}
+dt_cur_max() {
+	dt_cur_max_v
+	echo "$DT_CUR_MAX_VAL"
 }
 
 DT_TABLE=""
@@ -6566,10 +6830,16 @@ dt_cache_load() {
 	local _stage="$1" _s_node _s_table _s_segs _s_stage
 	[ -f "$DT_CACHE_FILE" ] || return 1
 
-	_s_node=$(sed -n 's/^node=//p' "$DT_CACHE_FILE" 2>/dev/null | head -n1)
-	_s_table=$(sed -n 's/^table=//p' "$DT_CACHE_FILE" 2>/dev/null | head -n1)
-	_s_segs=$(sed -n 's/^segs=//p' "$DT_CACHE_FILE" 2>/dev/null | head -n1)
-	_s_stage=$(sed -n 's/^stage=//p' "$DT_CACHE_FILE" 2>/dev/null | head -n1)
+	# v5.8.12: parse with the read builtin instead of four sed forks.
+	local _k _v
+	while IFS='=' read -r _k _v; do
+		case "$_k" in
+			node)  _s_node="$_v" ;;
+			table) _s_table="$_v" ;;
+			segs)  _s_segs="$_v" ;;
+			stage) _s_stage="$_v" ;;
+		esac
+	done < "$DT_CACHE_FILE" 2>/dev/null
 
 	[ -n "$_s_node" ] && [ -r "$_s_node" ] || return 1
 	[ -n "$_s_table" ] || return 1
@@ -6603,7 +6873,8 @@ dt_ensure() {
 	#   老化档要先读出来（它是缓存有效性的判据之一），
 	#   read_aging_stage 只是几次 cat，约 100ms，可接受。
 	local _stage_c
-	_stage_c=$(read_aging_stage 2>/dev/null)
+	read_aging_stage_v
+	_stage_c="$AGING_STAGE_VAL"
 	if dt_cache_load "$_stage_c"; then
 		return 0
 	fi
@@ -7230,7 +7501,8 @@ loop() {
 }
 
 emit_json() {
-	load_profile
+	# v5.8.12: getjson already loaded the profile; avoid parsing it twice.
+	[ "${EMIT_SKIP_LOAD:-0}" = "1" ] || load_profile
 
 	local _soc _temp _ibat _vbat _online _nv _vfl _ocv _pw _tb _tc
 	local _chv="" _ibs="" _pwr="" _psrc=""
@@ -7245,8 +7517,8 @@ emit_json() {
 	#   原来又单独 $(read_temp_board) / $(read_temp_batt) 各 fork 一次，
 	#   等于同一批节点读两遍，多 2 次 fork ≈ 50ms（本机 fork 实测 24ms/次）。
 	#   这里改成「各读一次，temp 就地取小」，语义完全等价。
-	_tb=$(read_temp_board)
-	_tc=$(read_temp_batt)
+	read_temp_board_v; _tb="$BT_VAL"
+	read_temp_batt_v; _tc="$BATT_T_VAL"
 	if [ -n "$_tb" ] && [ -n "$_tc" ]; then
 		[ "$_tb" -lt "$_tc" ] && _temp="$_tb" || _temp="$_tc"
 	elif [ -n "$_tb" ]; then
@@ -7255,14 +7527,14 @@ emit_json() {
 		_temp="$_tc"
 	fi
 	# vbat 先读，供 read_ibat 的功率交叉验证使用（见 read_ibat 注释）
-	_vbat=$(read_vbat)
-	_ibat=$(read_ibat "$_vbat")
+	read_vbat_v; _vbat="$RV_VAL"
+	read_ibat_v "$_vbat"; _ibat="$RI_VAL"
 	_online="$PF_ONLINE"
 	# ★ v3543：read 内建，三处 cat → 零 fork。
 	_nv="";  read -r _nv  < "$NODE"                                  2>/dev/null
 	_vfl=""; read -r _vfl < /sys/class/cms_class/vfloat_voltage      2>/dev/null
 	_ocv=""; read -r _ocv < /sys/class/power_supply/battery/voltage_ocv 2>/dev/null
-	_pw=$(read_input_power)
+	read_input_power_v; _pw="$RIP_VAL"
 
 	if [ -n "$_pw" ]; then
 		set -- $_pw
@@ -7308,7 +7580,7 @@ emit_json() {
 	}
 
 	local _cells=1
-	_cells=$(read_cells 2>/dev/null)
+	read_cells_v; _cells="$CELLS_VAL"
 	case "$_cells" in 1|2) ;; *) _cells=1 ;; esac
 
 	local _vbat_disp=""
@@ -7366,7 +7638,8 @@ emit_json() {
 			_cap_live="$_dt_live"
 		fi
 	else
-		_cap_live="$(cal_max 2>/dev/null)"
+		cal_max_v
+		_cap_live="$CAL_MAX_VAL"
 		case "$_cap_live" in ''|*[!0-9]*) _cap_live=8000 ;; esac
 	fi
 
@@ -7584,16 +7857,19 @@ emit_json() {
 	[ -f "$FULLONCE_FLAG" ] && _v3_fo=1
 	[ -f "$BYPASS_MANUAL_FLAG" ] && _v3_bm=1
 	bypass_charge_active && _v3_bs=1
-	_v3_tic=$(read_temp_chg_ic); [ -n "$_v3_tic" ] || _v3_tic="null"
-	_v3_tsh=$(read_temp_shell); [ -n "$_v3_tsh" ] || _v3_tsh="null"
-	_v3_tusb=$(read_temp_usb); [ -n "$_v3_tusb" ] || _v3_tusb="null"
-	_v3_adp=$(read_adapter_watts)
+	read_temp_chg_ic_v; _v3_tic="$R_TIC"; [ -n "$_v3_tic" ] || _v3_tic="null"
+	read_temp_shell_v; _v3_tsh="$R_TSH"; [ -n "$_v3_tsh" ] || _v3_tsh="null"
+	read_temp_usb_v; _v3_tusb="$R_TUSB"; [ -n "$_v3_tusb" ] || _v3_tusb="null"
+	read_adapter_watts_v; _v3_adp="$R_ADPW"
 	local _v3_adapter_class _v3_learned_cap=0
 	v3_recovery_load
-	_v3_adapter_class=$(v3_adapter_class)
-	[ "$_v3_adapter_class" != "unknown" ] && _v3_learned_cap=$(v3_adapter_learn_get "$_v3_adapter_class")
-	_v3_scr=$(read_screen_on)
-	_v3_call=$(read_calling_state)
+	v3_adapter_class_v; _v3_adapter_class="$V3_ADP_CLASS"
+	if [ "$_v3_adapter_class" != "unknown" ]; then
+		v3_adapter_learn_get_v "$_v3_adapter_class"
+		_v3_learned_cap="$V3_ADP_LEARN"
+	fi
+	read_screen_on_v; _v3_scr="$R_SCR"
+	read_calling_state_v; _v3_call="$R_CALL"
 	read -r _v3_soh < /sys/class/cms_class/battery_health_learning_soh 2>/dev/null
 	case "$_v3_soh" in ''|*[!0-9]*) _v3_soh="null" ;; esac
 	read -r _v3_cyc < /sys/class/cms_class/battery_health_cyclecount 2>/dev/null
@@ -7615,9 +7891,13 @@ emit_json() {
 		# v5.8.8: match do_once() Auto band. Cool Cruise is shown in the final
 		# 10% before the active charge limit, at/above the 44.5C guard threshold,
 		# or while the battery guard is holding its tier during cooldown.
-		local _fast_end_soc=""
-		_fast_end_soc=$(auto_fast_end_soc)
-		if [ "${_j_soc:-0}" -ge "$_fast_end_soc" ] || [ "${_j_tc:-0}" -ge "$BATT_GUARD_T1" ] || [ "${_j_bgl:-0}" -gt 0 ]; then _v3_em="auto_bal"
+		local _fast_end_soc="" _em_soc=0 _em_bg=0
+		auto_fast_end_soc_v; _fast_end_soc="$AUTO_FAST_END_SOC"
+		case "${_j_soc:-}" in ''|*[!0-9]*) ;; *) _em_soc="$_j_soc" ;; esac
+		case "${_j_bgl:-}" in ''|*[!0-9]*) ;; *) _em_bg="$_j_bgl" ;; esac
+		# v5.8.12: derive from the persisted guard tier, not a raw temp sample,
+		# so the WebUI mode matches the daemon's auto_bal/auto_sprint state.
+		if [ "$_em_soc" -ge "$_fast_end_soc" ] || [ "$_em_bg" -gt 0 ]; then _v3_em="auto_bal"
 		else _v3_em="auto_sprint"
 		fi
 	else _v3_em="aggressive"
@@ -7628,7 +7908,8 @@ emit_json() {
 	_J="${_J}\"caps\":{\"warn\":${_j_cwarn},\"capA\":${_j_ccapa},\"capB\":${_j_ccapb},\"release\":${_j_crel},\"recover\":${_j_crec},\"capAVal\":${_j_capaV},\"capBVal\":${_j_capbV}},"
 	_J="${_J}\"v3\":{\"autoAdapt\":${V3_AUTO_ADAPT},\"nightMode\":${V3_NIGHT_MODE},\"chgLimit\":${V3_CHG_LIMIT},\"sprint\":${_v3_spr},\"cool\":${_v3_cool},\"fullOnce\":${_v3_fo},\"bypassManual\":${_v3_bm},\"bypassSys\":${_v3_bs},\"effMode\":\"${_v3_em}\",\"modeReason\":\"${_json_mode_reason}\",\"adapterW\":${_v3_adp},\"adapterClass\":\"${_v3_adapter_class}\",\"learnedCap\":${_v3_learned_cap},\"recoveryCause\":\"${RECOVERY_LAST_CAUSE}\",\"recoveryFailures\":${RECOVERY_FAILURES},\"recoveryHoldUntil\":${RECOVERY_HOLD_UNTIL},\"tempChgIc\":${_v3_tic},\"tempShell\":${_v3_tsh},\"tempUsb\":${_v3_tusb},\"screenOn\":${_v3_scr},\"onCall\":${_v3_call},\"soh\":${_v3_soh},\"cycles\":${_v3_cyc},\"fccMah\":${_v3_fcc},\"etaSec\":${_v3_eta},\"peakMw\":${_v3_pw},\"cableWarn\":${_v3_cw}}"
 	_J="${_J},\"v4\":{\"bypassMinSoc\":${V4_BYPASS_MIN_SOC},\"bypassApps\":\"${V4_BYPASS_APPS}\",\"nightStart\":${V4_NIGHT_START},\"nightEnd\":${V4_NIGHT_END},\"notifyEn\":${V4_NOTIFY_EN}}"
-	_J="${_J},\"ts\":$(date +%s 2>/dev/null)}"
+	_now_epoch
+	_J="${_J},\"ts\":${NOW_EPOCH:-0}}"
 	echo "$_J"
 }
 
@@ -8552,6 +8833,7 @@ case "$1" in
 		json_autostart
 		# ★ v5.8.3 (from upstream v4.3.5): refresh status.json on every
 		# getjson so the WebUI cache can never freeze at an old snapshot.
+		EMIT_SKIP_LOAD=1
 		_gj_out=$(emit_json)
 		if [ -n "$_gj_out" ]; then
 			_gj_tmp="${CACHE_FILE}.gj.$$"
@@ -8780,6 +9062,7 @@ case "$1" in
 		#    这里读 /proc/<pid>/stat 的 utime+stime+cutime+cstime，
 		#    才是守护（含它 fork 出去的子进程）的真实总消耗。
 		# ============================================================
+		QUIET_JSON=1
 		load_profile >/dev/null 2>&1
 
 		_dp=$(cat "$PIDFILE" 2>/dev/null)
@@ -9000,12 +9283,15 @@ case "$1" in
 
 		# ---- 5. 充电与档位 ----
 		local _ol _st _soc
-		_ol=""; read -r _ol < /sys/class/power_supply/usb/online 2>/dev/null
+		# v5.8.12: match the daemon's online predicate (usb/online OR
+		# present+VBUS OR wireless OR battery status), not raw usb/online.
+		read_online_fast
+		_ol="$ONLINE_FAST"
 		_st=""; read -r _st < /sys/class/power_supply/battery/status 2>/dev/null
 		_soc=$(read_soc 2>/dev/null)
 		# ★ v3578：读不到的项一律给 -1，前端显示「—」，
 		#   不再出现 "?%" / "usb_online=?" 这种半截数据。
-		case "$_ol"  in ''|*[!0-9]*) _ol=-1 ;; esac
+		case "$_ol"  in 0|1) ;; *) _ol=-1 ;; esac
 		case "$_soc" in ''|*[!0-9]*) _soc=-1 ;; esac
 		echo "usb_online=${_ol}"
 		echo "bat_status=${_st:-—}"
@@ -9293,7 +9579,11 @@ case "$1" in
 				echo "OK: bypass_min_soc=$V4_BYPASS_MIN_SOC"
 				;;
 			bypass_apps)
-				V4_BYPASS_APPS=$(printf '%s' "$3" | tr -cd 'a-zA-Z0-9._,-')
+				if [ -n "$3" ]; then
+					V4_BYPASS_APPS=$(printf '%s' "$3" | tr -cd 'a-zA-Z0-9._,-')
+				else
+					V4_BYPASS_APPS=""
+				fi
 				v4_save_conf
 				echo "OK: bypass_apps=$V4_BYPASS_APPS"
 				;;

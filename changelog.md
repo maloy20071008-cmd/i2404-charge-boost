@@ -70,6 +70,14 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.12 Stable Guard
+
+- Stops **8000 ↔ 6305 mA sawtooth**: if the pack re-crosses the 44.5 °C guard within 300 s of a release, the guard stays on the 6305 mA step and requires a deeper cool-down (**≤ 43.5 °C held for 60 s**) before returning to 8000 mA.
+- Battery guard now runs before Auto mode selection; Auto, mode reason, and live JSON effective mode all derive from the persisted guard tier and active charge limit, so daemon and WebUI stay in sync during cool-down.
+- Health output is quiet on stderr, skips repeated static DT/aging/device probes, and the hot path avoids extra subshell forks (substantially lower daemon CPU).
+- Charging limits and safety policy are unchanged: 8000 mA DT ceiling, 44.5 °C → 6305 mA trigger, 44.0 °C/40 s release with the rapid-relapse deep cool-down, 45.0 °C hard ceiling, Auto fast band to 10 % below the limit, and emergency board/IC/USB-C guards.
+
+
 ## v5.8.11 CN Compat
 
 - Adds **iQOO Z10x variant detection**: Global `I2404` (`PD2445F_EX`) is native, China `V2445A` (`PD2445M`) is marked **community-tested**, and unknown models are flagged as unverified.

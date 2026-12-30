@@ -1,6 +1,6 @@
 {
-  "version": "3578-I2404-v5.8.11-cncompat",
-  "versionCode": 36310,
-  "zipUrl": "https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/download/v5.8.11/iQOO_Z10x_Charge_Boost_I2404_v5.8.11_CNCompat.zip",
+  "version": "3578-I2404-v5.8.12-stableguard",
+  "versionCode": 36320,
+  "zipUrl": "https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/download/v5.8.12/iQOO_Z10x_Charge_Boost_I2404_v5.8.12_StableGuard.zip",
   "changelog": "https://raw.githubusercontent.com/maloy20071008-cmd/i2404-charge-boost/main/changelog.md"
 }

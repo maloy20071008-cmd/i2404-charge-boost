@@ -9,7 +9,7 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.11%20CN%20Compat-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.12%20Stable%20Guard-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
@@ -24,7 +24,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 | Guard | Trigger | Request | Release / notes |
 |---|---|---|---|
-| **Battery guard (normal limiter)** | Pack ≥ **44.5 °C** | **6305 mA** (~30 W) | Back to **8000 mA** after pack ≤ **44.0 °C** for **40 s** |
+| **Battery guard (normal limiter)** | Pack ≥ **44.5 °C** | **6305 mA** (~30 W) | Back to **8000 mA** after pack ≤ **44.0 °C** for **40 s**; after rapid re-trigger within 5 min, ≤ **43.5 °C** for **60 s** |
 | **Battery guard (full speed)** | Pack < **44.5 °C** | **8000 mA** | Never requests above the DT ceiling |
 | **Board guard (emergency only)** | **58.0 / 59.3 / 60.6 °C** | Staged step-down | Release / handback at **62.0 °C** |
 | **Charger-IC guard (emergency only)** | Soft **58.0 °C**, hard **60.0 °C** | **6305 mA** / **4392 mA** | Release at **61.5 °C** |
@@ -34,7 +34,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 - **Auto is battery-first (v5.8.5) with limit-following fast band (v5.8.8):** Auto runs full **Turbo Sprint (8000 mA)** until **10 % below the active charge limit** (limit 90 % → fast to 80 %, limit 100 % → fast to 90 %), then **Cool Cruise (6305 mA)** for the final 10 %. Cool Cruise is also selected at **battery ≥ 44.5 °C**. Shell, charger-IC, and board temperatures are emergency backstops only.
 - **Cool Cruise release:** battery-only — exits when the pack is **≤ 44.0 °C**; the final-10 % SOC band still holds it, and an unreadable pack sensor holds the current mode.
-- **No sawtooth:** a single 8000 → 6305 mA step with a 40 s release hold replaces the old multi-tier ladder that flapped between ~17 W and ~26 W.
+- **No sawtooth (v5.8.12):** a single 8000 → 6305 mA step with a 40 s release hold, plus a thermal-relapse latch — re-crossing 44.5 °C within 5 min of a release requires **≤ 43.5 °C held for 60 s** before returning to 8000 mA.
 - **Spike rejection:** median-filtered pack temperature and single-sample spike rejection prevent a noisy sensor read from collapsing the request.
 
 > [!WARNING]
@@ -59,6 +59,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **TempRoot helpers (v5.8.4):** manual `start_temproot.sh` / `stop_temproot.sh` for temp-root sessions, with stale lock/PID-reuse recovery.
 - **Action button & diagnostics:** hardware-key Action menu, log export (`logdump.sh`), vote-log inspection, and live thermal/power path diagnosis.
 - **Variant detection (v5.8.11):** identifies Global I2404, China V2445A (community-tested), or unknown models in live JSON, health output, and the WebUI device card.
+- **Thermal-relapse latch & quiet health (v5.8.12):** prevents 8000 ↔ 6305 mA sawtooth with a deeper re-release cool-down, aligns Auto mode/reason/live JSON with the persisted guard tier, and cuts hot-path/health CPU with cached static probes and fewer subshell forks.
 
 ---
 
@@ -74,7 +75,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.11-cncompat` (versionCode `36310`) |
+| Module version | `3578-I2404-v5.8.12-stableguard` (versionCode `36320`) |
 | Module ID | `i2404_charge_boost` |
 
 **Built for iQOO Z10x Global (I2404).** Community-tested on the China variant **iQOO Z10x V2445A (PD2445M) / OriginOS 5**, where the same `vfcs_class/fchg_fcc_ma` path reached ~7000 mA. CN users should keep the same 8000 mA ceiling and battery-first thermal policy; there is no CN-specific current calibration yet. Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
@@ -83,7 +84,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.11_CNCompat.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.11_CNCompat.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.12_StableGuard.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.12_StableGuard.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -143,12 +144,20 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.11 CN Compat
+## 🧾 Recent changes — v5.8.12 Stable Guard
+
+- **Sawtooth latch:** if the pack re-enters the 44.5 °C guard within 300 s of a release, it stays on the 6305 mA step until it cools to **≤ 43.5 °C for 60 s**.
+- **Guard/mode sync:** battery guard is evaluated before Auto selection; Auto mode, mode reason, and live JSON `effMode` follow the persisted guard tier and charge limit.
+- **CPU & health:** quiet `health` stderr, cached static DT/aging/device probes, and no-fork hot-path helpers significantly lower daemon CPU.
+- **Safety unchanged:** 8000 mA DT ceiling, 45.0 °C hard ceiling, 44.5 °C → 6305 mA step, Auto limit-following fast band, and emergency board/IC/USB-C guards.
+- **UI/translations:** branding bumped to v5.8.12 Stable Guard in all four languages (vi/en/ru/zh).
+
+### Previous release — v5.8.11 CN Compat
 
 - **Variant detection:** identifies Global I2404, China V2445A (community-tested), or unknown models in live JSON, `health`, and the WebUI device card.
 - **CN note:** documents the CN V2445A / OriginOS 5 community report (~7000 mA) and marks it community-tested; Global I2404 remains the native target.
 - **Safety unchanged:** no changes to 8000 mA ceiling, 44.5 °C/44.0 °C battery guard, 45 °C hard ceiling, Auto band, or emergency guards.
-- **UI/translations:** variant badge and device details in all four languages (vi/en/ru/zh); branding bumped to v5.8.11 CN Compat.
+- **UI/translations:** variant badge and device details in all four languages (vi/en/ru/zh).
 
 ### Previous release — v5.8.10 Auto Cool
 
