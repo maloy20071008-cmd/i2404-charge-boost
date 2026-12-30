@@ -1451,6 +1451,32 @@ cool_hotspot_start() {
 	fi
 }
 
+# v5.8.13: true when service.sh watchdog is alive (so a daemon restart can be
+# expected and Cool Mode state should be preserved instead of restored).
+cool_watchdog_alive() {
+	local _p="" _c=""
+	read -r _p < "$SVC_PIDFILE" 2>/dev/null || :
+	case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+	kill -0 "$_p" 2>/dev/null || return 1
+	IFS= read -r _c < "/proc/$_p/cmdline" 2>/dev/null || :
+	case "$_c" in *service.sh*) return 0 ;; esac
+	return 1
+}
+
+# v5.8.13: Cool Mode state is tied to the current boot. A same-boot daemon or
+# service restart while charging keeps the already-applied state instead of
+# restoring and re-applying (which flapped brightness/data/hotspot for ~50s).
+cool_state_boot_match() {
+	[ -s "$COOL_STATE" ] || return 1
+	local _k _v _sb="" _cur=""
+	IFS= read -r _cur < /proc/sys/kernel/random/boot_id 2>/dev/null || :
+	[ -n "$_cur" ] || return 1
+	while IFS='=' read -r _k _v; do
+		if [ "$_k" = "BOOT_ID" ]; then _sb="$_v"; break; fi
+	done < "$COOL_STATE" 2>/dev/null
+	[ -n "$_sb" ] && [ "$_sb" = "$_cur" ]
+}
+
 cool_mode_restore() {
 	[ -f "$COOL_STATE" ] || return 0
 	local _k _v _bs="" _bo="" _mo="" _ds="" _hs=""
@@ -1463,18 +1489,22 @@ cool_mode_restore() {
 			HOTSPOT_STOPPED) _hs="$_v" ;;
 		esac
 	done < "$COOL_STATE" 2>/dev/null
+	beat
 	if [ "$_bs" = "1" ]; then
 		case "$_bo" in ''|*[!0-9]*) ;; *) settings put system screen_brightness "$_bo" >/dev/null 2>&1 ;; esac
 		case "$_mo" in 0|1|2) settings put system screen_brightness_mode "$_mo" >/dev/null 2>&1 ;; esac
 	fi
+	beat
 	if [ "$_ds" = "1" ]; then
 		svc data enable >/dev/null 2>&1
 	fi
+	beat
 	if [ "$_hs" = "1" ]; then
 		if ! cool_hotspot_up; then
 			cool_hotspot_start >/dev/null 2>&1 || true
 		fi
 	fi
+	beat
 	rm -f "$COOL_STATE" "$COOL_STATE.tmp" 2>/dev/null
 	log "Charge Cool Mode: restored brightness/data/hotspot settings"
 	return 0
@@ -1490,7 +1520,9 @@ cool_auto_arm() {
 cool_mode_apply() {
 	# Already applied for this session; keep the user's later manual changes.
 	[ -f "$COOL_STATE" ] && return 0
-	local _bo="" _mo="" _bs=0 _ds=0 _hs=0 _cur=""
+	local _bo="" _mo="" _bs=0 _ds=0 _hs=0 _cur="" _bid=""
+	IFS= read -r _bid < /proc/sys/kernel/random/boot_id 2>/dev/null || :
+	beat
 	_cur=$(settings get system screen_brightness 2>/dev/null)
 	case "$_cur" in ''|*[!0-9]*) _cur="" ;; esac
 	if [ -n "$_cur" ]; then
@@ -1503,20 +1535,25 @@ cool_mode_apply() {
 	_cur=$(settings get global mobile_data 2>/dev/null)
 	[ "$_cur" = "1" ] && _ds=1
 	if cool_hotspot_up; then _hs=1; fi
-	printf 'BRIGHT_SAVED=%s\nBRIGHT_ORIG=%s\nMODE_ORIG=%s\nDATA_STOPPED=%s\nHOTSPOT_STOPPED=%s\n' \
-		"$_bs" "${_bo:-0}" "${_mo:-0}" "$_ds" "$_hs" > "$COOL_STATE.tmp" 2>/dev/null && \
+	beat
+	printf 'BOOT_ID=%s\nBRIGHT_SAVED=%s\nBRIGHT_ORIG=%s\nMODE_ORIG=%s\nDATA_STOPPED=%s\nHOTSPOT_STOPPED=%s\n' \
+		"${_bid:-unknown}" "$_bs" "${_bo:-0}" "${_mo:-0}" "$_ds" "$_hs" > "$COOL_STATE.tmp" 2>/dev/null && \
 		mv -f "$COOL_STATE.tmp" "$COOL_STATE" 2>/dev/null || return 1
 	if [ "$_bs" = "1" ]; then
 		settings put system screen_brightness_mode 0 >/dev/null 2>&1
 		settings put system screen_brightness "$COOL_BRIGHTNESS" >/dev/null 2>&1
 	fi
+	beat
 	if [ "$_ds" = "1" ]; then
 		svc data disable >/dev/null 2>&1
 	fi
+	beat
 	if [ "$_hs" = "1" ]; then
 		cmd wifi stop-softap >/dev/null 2>&1 || true
 	fi
+	beat
 	am kill-all >/dev/null 2>&1 || true
+	beat
 	log "Charge Cool Mode: enabled (brightness ${_bo:-na}->${COOL_BRIGHTNESS}, mobile_data_paused=${_ds}, hotspot_paused=${_hs})"
 	return 0
 }
@@ -2309,10 +2346,13 @@ load_safe_table() {
 	#   Global I2404 (PD2445F_EX) is the native target; China V2445A
 	#   (PD2445M, OriginOS 5) is community-tested on the same MT6878
 	#   vfcs_class path. Control logic and safety limits are unchanged.
+	#   CN OTA vendor props expose V2445EA / PD2445 / PD2445MA, so match
+	#   the whole V2445 family and the non-F PD2445 project. Global is
+	#   checked first so PD2445F_EX can never be classified as CN.
 	_mkey="$m $_pm $_pd"
 	case "$_mkey" in
-		*V2445A*|*PD2445M*) DEV_VARIANT="cn_v2445a" ;;
 		*I2404*|*PD2445F*) DEV_VARIANT="global_i2404" ;;
+		*V2445*|*PD2445*) DEV_VARIANT="cn_v2445a" ;;
 		*) DEV_VARIANT="unknown" ;;
 	esac
 
@@ -7104,9 +7144,17 @@ daemon_cleanup() {
 			;;
 	esac
 	batt_guard_reset
+	# v5.8.13: keep Cool Mode state across a same-boot daemon/service restart
+	# while the charger is still online. Unplug, pause, stop, restore, Stock,
+	# uninstall, and boot recovery each restore explicitly.
 	if [ -f "$COOL_STATE" ] || [ -f "$COOL_FLAG" ]; then
-		rm -f "$COOL_FLAG" 2>/dev/null
-		cool_mode_restore
+		read_online_fast
+		if [ "$ONLINE_FAST" = "1" ] && cool_watchdog_alive; then
+			: # watchdog will restart the daemon; keep the applied state
+		else
+			rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
+			if [ -f "$COOL_STATE" ]; then cool_mode_restore; fi
+		fi
 	fi
 	rm -f "$PIDFILE" 2>/dev/null
 	release_run_lock
@@ -7134,17 +7182,20 @@ loop() {
 
 	load_profile   # Also updates load_safe_table
 
-	# v5.8.9: restore any Charge Cool Mode changes left by a previous run.
-	# If the charger is still online, keep the flag so do_once re-applies it;
-	# otherwise clear stale per-session state.
+	# v5.8.13: preserve Charge Cool Mode across a same-boot restart while
+	# charging. Only restore leftover state when unplugged or from a prior boot
+	# (boot restoration is handled by service.sh too).
 	read_online_fast
-	if [ -f "$COOL_STATE" ]; then
-		cool_mode_restore
-	fi
-	if [ "$ONLINE_FAST" != "1" ]; then
-		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
-	else
+	if [ "$ONLINE_FAST" = "1" ]; then
+		if [ -f "$COOL_STATE" ] && ! cool_state_boot_match; then
+			cool_mode_restore
+		fi
 		cool_auto_arm
+	else
+		if [ -f "$COOL_STATE" ]; then
+			cool_mode_restore
+		fi
+		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
 	fi
 
 	# ★ v5.6.6: if the daemon is starting while a charge is already active
@@ -7164,6 +7215,8 @@ loop() {
 
 	if [ "$ACTIVE" = "3" ]; then
 		rwhat=$(restore_to_system)
+		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
+		cool_mode_restore
 		rm -f "$PIDFILE" 2>/dev/null
 		release_run_lock
 		log "Profile=Stock(3); daemon exiting idle (method=${rwhat:-unknown})"
@@ -7340,6 +7393,8 @@ loop() {
 
 			if [ "$ACTIVE" = "3" ]; then
 				rwhat=$(restore_to_system)
+				rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
+				cool_mode_restore
 				rm -f "$PIDFILE" 2>/dev/null
 				release_run_lock
 				log "Hot reload -> Stock(3); stopped and exiting (method=${rwhat:-unknown})"
@@ -8410,6 +8465,11 @@ case "$1" in
 		fi
 		;;
 	stop)
+		# v5.8.13: "stop keepcool" is the internal restart path used by
+		# service.sh. It stops the daemon/watchdog flow without restoring Cool
+		# Mode, so a same-boot service restart while charging causes no flap.
+		_keepcool=0
+		[ "$2" = "keepcool" ] && _keepcool=1
 
 		# ★ v5.6.0：显式停止标记。防止 WebUI 自愈 / 看门狗把用户主动
 		#   停掉的守护又拉起来。start / resume / 切回 1-2 档会清除它。
@@ -8450,8 +8510,12 @@ case "$1" in
 			echo "Handed back to stock. Method: ${rwhat:-unknown}"
 			echo "Current node value: $(cat "$NODE" 2>/dev/null)"
 		fi
-		rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
-		cool_mode_restore
+		if [ "$_keepcool" = "1" ]; then
+			log "Stop keepcool: preserving Charge Cool Mode state across restart"
+		else
+			rm -f "$COOL_FLAG" "$COOL_OFF_FLAG" 2>/dev/null
+			cool_mode_restore
+		fi
 		batt_guard_reset
 		;;
 	profile)

@@ -70,6 +70,15 @@ Userspace sysfs control only. Thermal and protocol guards remain enabled by defa
 - Aligns Auto/Cool Cruise, thermal trend eligibility, and Turbo Sprint battery triggers with 45.0C. Board, charger IC, USB-C, protocol, and OEM thermal protections remain active.
 
 
+## v5.8.13 Steady Cool
+
+- **Charge Cool Mode survives same-boot restarts while charging:** the state file now records the kernel boot ID. If the daemon or service restarts while the charger is still online in the same boot, the applied brightness, mobile-data and hotspot state is kept instead of being restored and re-applied ~50 s later. Previous-boot state, unplug, pause, stop, restore, Stock and uninstall still restore the original settings.
+- **No false hung-daemon restarts:** the watchdog now actually uses the intended **120 s** heartbeat staleness threshold via two alternating 60 s mark files (zero-fork), instead of requiring a beat in the previous 60 s window. The daemon also beats between blocking Cool Mode commands. This prevents a slow sample/Cool Mode command from causing a false “heartbeat stalled” SIGKILL, duplicate-daemon sweep and restart churn.
+- **CN variant detection broadened:** match Global `I2404` / `PD2445F*` first, then CN `V2445*` / `PD2445*` (`V2445EA`, `PD2445`, `PD2445MA` CN OTA props) as `cn_v2445a`; unknown models still fall back to `unknown`. No CN-specific current calibration is added.
+- **Safety unchanged:** 8000 mA DT ceiling, 44.5 °C → 6305 mA step, 44.0 °C/40 s release with the v5.8.12 rapid-relapse ≤ 43.5 °C/60 s hold, 45.0 °C hard ceiling, Auto limit-following fast band, and emergency board/IC/USB-C guards.
+- **UI/translations:** branding bumped to v5.8.13 Steady Cool in all four languages (vi/en/ru/zh).
+
+
 ## v5.8.12 Stable Guard
 
 - Stops **8000 ↔ 6305 mA sawtooth**: if the pack re-crosses the 44.5 °C guard within 300 s of a release, the guard stays on the 6305 mA step and requires a deeper cool-down (**≤ 43.5 °C held for 60 s**) before returning to 8000 mA.

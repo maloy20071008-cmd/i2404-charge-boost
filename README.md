@@ -9,7 +9,7 @@
 [![Device](https://img.shields.io/badge/Device-iQOO%20Z10x%20(I2404)-1f6feb?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Platform](https://img.shields.io/badge/SoC-Dimensity%207300%20(MT6878)-0a7d8c?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 [![Root](https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-2ea043?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
-[![Version](https://img.shields.io/badge/Version-v5.8.12%20Stable%20Guard-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v5.8.13%20Steady%20Cool-ffb000?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest)
 [![Play Integrity](https://img.shields.io/badge/System%20overlay-Zero%20mounts-30d158?style=for-the-badge)](https://github.com/maloy20071008-cmd/i2404-charge-boost)
 
 </div>
@@ -47,7 +47,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **Native 8000 mA request** through `/sys/class/vfcs_class/fchg_fcc_ma` with request-vs-readback diagnostics.
 - **Sensor-led Auto mode:** Turbo Sprint until 10 % below the charge limit (90 % limit → fast to 80 %); Cool Cruise for the final 10 % or battery ≥ 44.5 °C.
 - **Turbo Sprint:** one-tap full-current mode for a single session; clears on unplug so it never carries over.
-- **Charge Cool Mode (v5.8.10):** automatic per-session mode that dims the screen, pauses mobile data and hotspot, and quiets background apps while charging; can be toggled off for the current session and restores everything on unplug.
+- **Charge Cool Mode (v5.8.10 / v5.8.13):** automatic per-session mode that dims the screen, pauses mobile data and hotspot, and quiets background apps while charging; can be toggled off for the current session and restores everything on unplug. A same-boot daemon/service restart while charging preserves the applied state instead of flapping it off and on.
 - **Charge limits & stop SOC:** configurable 40–100 % stop threshold with clean handback to stock control.
 - **Per-app bypass & bypass floor:** pause boosting for chosen apps or below a selected SOC.
 - **Adapter-class learning & stable ramp:** learns the charger's capability conservatively and steps up through native current levels (`6305 → 7600 → 8000 mA`) only after stable protocol checks.
@@ -58,8 +58,9 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 - **Liquid Glass WebUI (v5.8.6):** single-file control panel with iOS 18-inspired light/dark/auto themes and Vietnamese / English / Russian / Simplified Chinese UI, atomic `status.json` cache, and `SIGUSR1` wake so saved settings apply immediately.
 - **TempRoot helpers (v5.8.4):** manual `start_temproot.sh` / `stop_temproot.sh` for temp-root sessions, with stale lock/PID-reuse recovery.
 - **Action button & diagnostics:** hardware-key Action menu, log export (`logdump.sh`), vote-log inspection, and live thermal/power path diagnosis.
-- **Variant detection (v5.8.11):** identifies Global I2404, China V2445A (community-tested), or unknown models in live JSON, health output, and the WebUI device card.
+- **Variant detection (v5.8.11 / v5.8.13):** identifies Global I2404, China V2445 family / PD2445 project (community-tested), or unknown models in live JSON, health output, and the WebUI device card; Global is matched first.
 - **Thermal-relapse latch & quiet health (v5.8.12):** prevents 8000 ↔ 6305 mA sawtooth with a deeper re-release cool-down, aligns Auto mode/reason/live JSON with the persisted guard tier, and cuts hot-path/health CPU with cached static probes and fewer subshell forks.
+- **Restart hardening (v5.8.13):** Charge Cool Mode state is scoped to the current boot and preserved across same-boot daemon/service restarts while charging; the watchdog now uses its intended 120 s heartbeat staleness window so one slow sample cannot trigger a false hung-daemon kill.
 
 ---
 
@@ -75,7 +76,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 | Device DT current ceiling | **8000 mA** |
 | VBUS max / float voltage | 11000 mV / 4480 mV |
 | Native current steps | 3187 / 4392 / 6305 / 7600 / 8000 mA |
-| Module version | `3578-I2404-v5.8.12-stableguard` (versionCode `36320`) |
+| Module version | `3578-I2404-v5.8.13-steadycool` (versionCode `36330`) |
 | Module ID | `i2404_charge_boost` |
 
 **Built for iQOO Z10x Global (I2404).** Community-tested on the China variant **iQOO Z10x V2445A (PD2445M) / OriginOS 5**, where the same `vfcs_class/fchg_fcc_ma` path reached ~7000 mA. CN users should keep the same 8000 mA ceiling and battery-first thermal policy; there is no CN-specific current calibration yet. Do not flash on V2352A, V2507A, V2425A, or other vivo/iQOO models.
@@ -84,7 +85,7 @@ The module is **userspace-only**: it controls the existing `vfcs_class/fchg_fcc_
 
 ## 📦 Installation
 
-1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.12_StableGuard.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.12_StableGuard.zip).
+1. Download the latest release zip: [`iQOO_Z10x_Charge_Boost_I2404_v5.8.13_SteadyCool.zip`](https://github.com/maloy20071008-cmd/i2404-charge-boost/releases/latest/download/iQOO_Z10x_Charge_Boost_I2404_v5.8.13_SteadyCool.zip).
 2. Open **KernelSU / KernelSU-Next / SukiSU / APatch / Magisk** → **Modules** → install the zip.
 3. **Reboot** (recommended) or run the TempRoot start helper below.
 4. Open the module **WebUI** or press the module **Action** button to select a profile. **Auto-Adaptive** is the recommended default.
@@ -144,7 +145,15 @@ Release artifacts are attached to **GitHub Releases**. Source changes are tracke
 
 ---
 
-## 🧾 Recent changes — v5.8.12 Stable Guard
+## 🧾 Recent changes — v5.8.13 Steady Cool
+
+- **No Cool Mode flap on restart:** Charge Cool Mode state is tied to the current boot; a same-boot daemon or service restart while charging keeps brightness, mobile-data and hotspot changes applied. Boot from a prior session, unplug, pause, stop, restore, Stock and uninstall still restore everything.
+- **Watchdog tolerance:** heartbeat staleness now uses the intended **120 s** threshold with alternating 60 s marks (zero-fork), and the daemon beats between slow Cool Mode commands, preventing a false “heartbeat stalled” kill/restart and duplicate-daemon sweep.
+- **CN detection broadening:** Global `I2404` / `PD2445F*` is matched first; CN OTA props `V2445*` and the `PD2445` project (`V2445EA`, `PD2445`, `PD2445MA`) now classify as `cn_v2445a` (community-tested) instead of unknown.
+- **Safety unchanged:** 8000 mA DT ceiling, 44.5 °C → 6305 mA / 44.0 °C release guard, 45.0 °C hard ceiling, Auto limit-following fast band, and emergency board/IC/USB-C guards.
+- **UI/translations:** branding bumped to v5.8.13 Steady Cool in all four languages (vi/en/ru/zh).
+
+### Previous release — v5.8.12 Stable Guard
 
 - **Sawtooth latch:** if the pack re-enters the 44.5 °C guard within 300 s of a release, it stays on the 6305 mA step until it cools to **≤ 43.5 °C for 60 s**.
 - **Guard/mode sync:** battery guard is evaluated before Auto selection; Auto mode, mode reason, and live JSON `effMode` follow the persisted guard tier and charge limit.

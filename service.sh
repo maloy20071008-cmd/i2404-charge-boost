@@ -90,12 +90,33 @@ log() {
 # 单实例锁（mkdir 原子操作）
 # ------------------------------------------------------------
 mkdir -p "$LOCKDIR" 2>/dev/null
-# v5.8.9: restore Charge Cool Mode tweaks before clearing stale session flags
+# v5.8.13: restore Charge Cool Mode tweaks before clearing stale session flags,
+# unless this is a same-boot service restart while the charger is still online.
+# In that case keep the applied state so the daemon does not flap brightness,
+# mobile data and hotspot off->on->off.
+COOL_KEEP=0
 if [ -f /data/adb/i2404_charge_boost.cool_state ]; then
-	sh "$BOOST" cool_restore >/dev/null 2>&1
+	_csboot=""
+	while IFS='=' read -r _ck _cv; do
+		[ "$_ck" = "BOOT_ID" ] && _csboot="$_cv"
+	done < /data/adb/i2404_charge_boost.cool_state 2>/dev/null
+	_curboot=""
+	IFS= read -r _curboot < /proc/sys/kernel/random/boot_id 2>/dev/null || :
+	_csonline=""
+	IFS= read -r _csonline < /sys/class/power_supply/usb/online 2>/dev/null || :
+	if [ -n "$_csboot" ] && [ "$_csboot" = "$_curboot" ] && [ "$_csonline" = "1" ]; then
+		COOL_KEEP=1
+	else
+		sh "$BOOST" cool_restore >/dev/null 2>&1
+	fi
 fi
 # I2404 v3: clear temporary session flags on boot so nothing stays stuck after reboot
-rm -f /data/adb/i2404_charge_boost.sprint /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_off /data/adb/i2404_charge_boost.cool_state /data/adb/i2404_charge_boost.fullonce /data/adb/i2404_charge_boost.bypass_manual /data/adb/i2404_charge_boost.peakw /data/adb/i2404_charge_boost.history.csv /data/adb/i2404_charge_boost.mode_reason /data/adb/i2404_charge_boost.mode_reason.tmp 2>/dev/null
+rm -f /data/adb/i2404_charge_boost.sprint /data/adb/i2404_charge_boost.fullonce /data/adb/i2404_charge_boost.bypass_manual /data/adb/i2404_charge_boost.peakw /data/adb/i2404_charge_boost.history.csv /data/adb/i2404_charge_boost.mode_reason /data/adb/i2404_charge_boost.mode_reason.tmp 2>/dev/null
+if [ "$COOL_KEEP" = "1" ]; then
+	log "Same-boot charging restart: preserving Charge Cool Mode state"
+else
+	rm -f /data/adb/i2404_charge_boost.cool /data/adb/i2404_charge_boost.cool_off /data/adb/i2404_charge_boost.cool_state 2>/dev/null
+fi
 rm -f /data/adb/i2404_charge_boost.battguard /data/adb/i2404_charge_boost.autostart.ts /data/adb/i2404_charge_boost.watchdog.ts "$STOP_FLAG" 2>/dev/null
 [ -w /sys/class/cms_class/game_bypass_charge_flag ] && echo 0 > /sys/class/cms_class/game_bypass_charge_flag 2>/dev/null
 
@@ -431,7 +452,11 @@ cg_thaw "$$"
 cg_of "$$" && log "Watchdog initial cgroup: ${CG_PATH} (safe target: ${CG_SAFE_PATH:-none})"
 
 resolve_boost
-"$BOOST" stop >/dev/null 2>&1
+if [ "$COOL_KEEP" = "1" ]; then
+	"$BOOST" stop keepcool >/dev/null 2>&1
+else
+	"$BOOST" stop >/dev/null 2>&1
+fi
 sleep 1
 # Boot/update is not a user-requested stop: clear the marker so the watchdog
 # can still recover a failed startup.
@@ -462,10 +487,25 @@ BAD=0
 #   每一轮开始前用【内建重定向】建一个空标记文件（: > file，不 fork），
 #   sleep 之后用【内建 test -nt】比较 heartbeat 是否比标记新。
 #   这样"是否卡死"的整个判断过程没有一个子进程。
-MARK=/data/adb/i2404_charge_boost.mark
+# ★ v5.8.13：心跳阈值使用声明的 BEAT_STALE(120s)，而不是默认 60s。
+#   看门狗原来要求“本轮 60s 窗口内必须有心跳”，守护被一次较慢的
+#   Cool Mode 操作或长 do_once 阻塞就可能被误判卡死并 kill -9，
+#   造成守护重启和 Cool Mode 恢复/重开的抖动。改用两个交替标记：
+#   每轮只建本轮的标记，检查时对比 2 轮前的标记（约 120s），零 fork。
+MARK_A=/data/adb/i2404_charge_boost.mark_a
+MARK_B=/data/adb/i2404_charge_boost.mark_b
+MARK_ROUND=0
+rm -f /data/adb/i2404_charge_boost.mark /data/adb/i2404_charge_boost.mark_a /data/adb/i2404_charge_boost.mark_b 2>/dev/null
 
 while :; do
-	: > "$MARK" 2>/dev/null
+	MARK_ROUND=$((MARK_ROUND + 1))
+	if [ $((MARK_ROUND % 2)) -eq 1 ]; then
+		: > "$MARK_A" 2>/dev/null
+		MARK_REF="$MARK_B"
+	else
+		: > "$MARK_B" 2>/dev/null
+		MARK_REF="$MARK_A"
+	fi
 	sleep "$WATCH_IV"
 
 	# ★ v3578：每轮重读一次 LOG_EN（零 fork），用户在 WebUI 里改完立即生效
@@ -502,8 +542,8 @@ while :; do
 	[ -n "$_p_now" ] && cg_thaw "$_p_now"
 
 	if daemon_alive; then
-		if [ -f "$HEARTBEAT" ] && [ ! "$HEARTBEAT" -nt "$MARK" ]; then
-			log "WARN Watchdog: daemon alive but heartbeat stalled, treating as hung"
+		if [ -f "$HEARTBEAT" ] && [ -e "$MARK_REF" ] && [ ! "$HEARTBEAT" -nt "$MARK_REF" ]; then
+			log "WARN Watchdog: daemon alive but heartbeat stalled (>${BEAT_STALE}s), treating as hung"
 			kill -9 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
 			rm -f "$PIDFILE" 2>/dev/null
 		else
