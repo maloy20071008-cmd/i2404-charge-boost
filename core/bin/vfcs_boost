@@ -1163,6 +1163,31 @@ read_temp_batt() {
 	echo "$BATT_T_VAL"
 }
 
+# ---- I2404 v2 Smart Guards (Balanced / Charger IC / Shell) ----
+# v5.8.14: v5.8.12 accidentally dropped this block while converting sensor
+# reads to zero-fork helpers. Empty CHG_IC_RELEASE made `[ tiC -ge "" ]` true
+# on the device shell, so the daemon returned rc=3 ("Overheat released(stock)")
+# even at 32C and never injected DCHG_FCC (Node stayed 0 mA). Restored to the
+# exact v5.8.11/v5.8.13 thresholds.
+BAL_CAP_MA=6305
+AUTOBAL_CAP_MA=6305
+BAL_TB_START=430
+BAL_TB_STOP=500
+BAL_TC_WARN=450
+BAL_TC_CAP_A=460
+BAL_TC_CAP_B=470
+BAL_TC_RELEASE=480
+BAL_TC_RECOVER=440
+
+CHG_IC_SOFT=580
+CHG_IC_HARD=600
+CHG_IC_RELEASE=615
+
+SHELL_SOFT_AGG=450
+SHELL_SOFT_BAL=440
+SHELL_SOFT_AUTOBAL=470
+SHELL_CAP_MA=8000
+
 R_TIC="" R_TSH="" R_TUSB=""
 read_temp_chg_ic_v() {
 	local v="" r
@@ -4339,14 +4364,14 @@ vot_calc() {
 	local _save_t1=$VOTE_T1 _save_t2=$VOTE_T2 _save_t3=$VOTE_T3 _save_t4=$VOTE_T4 _save_t5=$VOTE_T5
 	case "$V3_EFF_MODE" in
 		balanced)
-			[ "$_base" -gt "$BAL_CAP_MA" ] && _base=$BAL_CAP_MA
+			[ -n "$BAL_CAP_MA" ] && [ "$_base" -gt "$BAL_CAP_MA" ] && _base=$BAL_CAP_MA
 			VOTE_T1=430; VOTE_T2=447; VOTE_T3=465; VOTE_T4=482; VOTE_T5=500
 			;;
 		auto_bal)
 			# v5.8.8: Auto Cool Cruise runs in the final 10% before the charge
 			# limit or at the 44.5C battery guard. Keep the saved voter tiers;
 			# the 6305mA Cool Cruise ceiling and emergency guards do the limiting.
-			[ "$_base" -gt "$AUTOBAL_CAP_MA" ] && _base=$AUTOBAL_CAP_MA
+			[ -n "$AUTOBAL_CAP_MA" ] && [ "$_base" -gt "$AUTOBAL_CAP_MA" ] && _base=$AUTOBAL_CAP_MA
 			;;
 		sprint|auto_sprint)
 			# Turbo Sprint is explicitly the native 8000mA mode. Older saved
@@ -4359,7 +4384,7 @@ vot_calc() {
 			[ "$_base" -gt 8000 ] && _base=8000
 			;;
 		*)
-			if [ "$ACTIVE" = "2" ] && [ "$_base" -gt "$BAL_CAP_MA" ]; then
+			if [ "$ACTIVE" = "2" ] && [ -n "$BAL_CAP_MA" ] && [ "$_base" -gt "$BAL_CAP_MA" ]; then
 				_base=$BAL_CAP_MA
 			fi
 			;;
@@ -5373,12 +5398,13 @@ do_once() {
 	if [ "$THERM_EN" = "1" ]; then
 		local _ic_rel=$CHG_IC_RELEASE
 		[ "$_v3_sprint" = "1" ] && _ic_rel=590
-		if [ -n "$_tic" ] && [ "$_tic" -ge "$_ic_rel" ]; then
+		# v5.8.14: never fail open if a threshold is missing/empty.
+		if [ -n "$_tic" ] && [ -n "$_ic_rel" ] && [ "$_tic" -ge "$_ic_rel" ]; then
 			RAMP_STEP=0
 			ST_GEAR="Charger IC release (${_tic})"
 			return 3
 		fi
-		if [ -n "$_tusb" ] && [ "$_tusb" -ge "$USB_RELEASE" ]; then
+		if [ -n "$_tusb" ] && [ -n "$USB_RELEASE" ] && [ "$_tusb" -ge "$USB_RELEASE" ]; then
 			RAMP_STEP=0
 			ST_GEAR="USB-C overheat release (${_tusb})"
 			return 3
@@ -5514,12 +5540,12 @@ do_once() {
 			[ "$cur_set" -gt 4392 ] && cur_set=4392
 			;;
 		balanced)
-			[ "$cur_set" -gt "$BAL_CAP_MA" ] && cur_set=$BAL_CAP_MA
+			[ -n "$BAL_CAP_MA" ] && [ "$cur_set" -gt "$BAL_CAP_MA" ] && cur_set=$BAL_CAP_MA
 			;;
 		auto_bal)
 			# ★ v5.8.8: Cool Cruise for the final 10% before the charge limit
 			# or while the battery guard is active.
-			[ "$cur_set" -gt "$AUTOBAL_CAP_MA" ] && cur_set=$AUTOBAL_CAP_MA
+			[ -n "$AUTOBAL_CAP_MA" ] && [ "$cur_set" -gt "$AUTOBAL_CAP_MA" ] && cur_set=$AUTOBAL_CAP_MA
 			;;
 	esac
 
@@ -5543,7 +5569,7 @@ do_once() {
 	if [ "$_learn_ceiling" -gt 0 ] && [ "$cur_set" -gt "$_learn_ceiling" ]; then cur_set="$_learn_ceiling"; fi
 
 	# I2404 v3: Charger IC guard with 2.0C hysteresis (skipped soft cap in Sprint until 55C)
-	if [ "$THERM_EN" = "1" ] && [ -n "$_tic" ]; then
+	if [ "$THERM_EN" = "1" ] && [ -n "$_tic" ] && [ -n "$CHG_IC_SOFT" ] && [ -n "$CHG_IC_HARD" ]; then
 		local _ic_s=$CHG_IC_SOFT _ic_h=$CHG_IC_HARD
 		[ "$_v3_sprint" = "1" ] && { _ic_s=550; _ic_h=570; }
 		if [ "$_tic" -ge "$_ic_h" ]; then HYST_CHG_IC=2
@@ -5557,7 +5583,7 @@ do_once() {
 	fi
 
 	# I2404 v3: USB-C port overheat guard with 2.0C hysteresis
-	if [ "$THERM_EN" = "1" ] && [ -n "$_tusb" ]; then
+	if [ "$THERM_EN" = "1" ] && [ -n "$_tusb" ] && [ -n "$USB_SOFT" ]; then
 		if [ "$_tusb" -ge "$USB_SOFT" ]; then HYST_USB=1
 		elif [ "$HYST_USB" -eq 1 ] && [ "$_tusb" -le $((USB_SOFT - 20)) ]; then HYST_USB=0
 		fi
@@ -5565,7 +5591,7 @@ do_once() {
 	fi
 
 	# I2404 v3: Hand-comfort skin-temp guard with 2.0C hysteresis (disabled in Turbo Sprint)
-	if [ "$THERM_EN" = "1" ] && [ "$_v3_sprint" != "1" ] && [ "$_auto_sprint" != "1" ] && [ -n "$_tsh" ]; then
+	if [ "$THERM_EN" = "1" ] && [ "$_v3_sprint" != "1" ] && [ "$_auto_sprint" != "1" ] && [ -n "$_tsh" ] && [ -n "$SHELL_CAP_MA" ]; then
 		local _sh_thr=$SHELL_SOFT_AGG
 		case "$V3_EFF_MODE" in
 			balanced) _sh_thr=$SHELL_SOFT_BAL ;;
@@ -5574,8 +5600,10 @@ do_once() {
 			#   pinned the whole session at 6305mA.
 			auto_bal) _sh_thr=$SHELL_SOFT_AUTOBAL ;;
 		esac
-		if [ "$_tsh" -ge "$_sh_thr" ]; then HYST_SHELL=1
-		elif [ "$HYST_SHELL" -eq 1 ] && [ "$_tsh" -le $((_sh_thr - 20)) ]; then HYST_SHELL=0
+		if [ -n "$_sh_thr" ]; then
+			if [ "$_tsh" -ge "$_sh_thr" ]; then HYST_SHELL=1
+			elif [ "$HYST_SHELL" -eq 1 ] && [ "$_tsh" -le $((_sh_thr - 20)) ]; then HYST_SHELL=0
+			fi
 		fi
 		if [ "$HYST_SHELL" -eq 1 ] && [ "$cur_set" -gt "$SHELL_CAP_MA" ]; then cur_set=$SHELL_CAP_MA; fi
 	fi

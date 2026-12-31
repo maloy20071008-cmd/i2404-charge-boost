@@ -14,6 +14,15 @@ Full version history for **iQOO Z10x Charge Boost (I2404)**.
 Userspace sysfs control only. Thermal and protocol guards remain enabled by default. The module does not alter the device tree or kernel image; actual charging remains subject to system policy and charger negotiation.
 
 
+## v5.8.14 Guard Fix
+
+- **Fixes Node 0 mA / stock-only charging regression from v5.8.12–v5.8.13:** restores the Smart Guard threshold block (`BAL_*`, `CHG_IC_SOFT/HARD/RELEASE`, `SHELL_*`) accidentally dropped by the v5.8.12 zero-fork refactor. With `CHG_IC_RELEASE` empty, the device shell evaluated `[ tiC -ge "" ]` as true, so the daemon returned `rc=3` / `Overheat released(stock)` even at ~30–35 °C, released the node to stock (`0 mA`, ~17–21 W), and never injected `DCHG_FCC`.
+- **Live verified after fix:** node ramped `0 → 6305 → 7600 → 8000 mA`, input `36.9 W` (`9.29 V / 3971 mA`), battery `+7.46 A` at SOC 27% / battery 36.8 °C, with `health` reporting `ERR_BYTES=0` and Charge Cool Mode preserved across the restart.
+- **Hardening:** charger-IC release/soft/hard, USB-C, shell, and Balanced/Auto-Balanced threshold checks now require non-empty values so a missing constant cannot fail open.
+- **Safety unchanged:** 8000 mA DT ceiling, 44.5 °C → 6305 mA step, 44.0 °C/40 s release with the rapid-relapse ≤ 43.5 °C/60 s hold, 45.0 °C hard ceiling, Auto limit-following fast band, and emergency board/IC/USB-C guards.
+- **UI/installer branding:** bumped to v5.8.14 Guard Fix in module metadata, installer output, and all four WebUI languages (vi/en/ru/zh).
+
+
 ## v5.4.1
 
 - Saves a learned higher adapter-class step only after the request remains successfully applied for 30 seconds.
